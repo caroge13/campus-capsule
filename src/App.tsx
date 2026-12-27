@@ -1,15 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
-  Plus, Search, Sparkles, Trash2, X,
+  Plus, Search, Sparkles, Trash2, X, ImagePlus,
 } from 'lucide-react';
 import MapCanvas from './components/MapCanvas';
+import { MemoryPhotos, PhotoLightbox, usePhotoUrls } from './components/MemoryPhotos';
+import { MAX_PHOTOS_PER_MEMORY, preparePhoto, type PreparedPhoto } from './lib/photos';
 import { db, memoriesFor, shortDate } from './lib/db';
 import { LANDMARKS } from './lib/places';
-import type { Coordinates, MapMode, Memory, Place, Tab } from './lib/types';
+import type { Coordinates, MapMode, Memory, MemoryPhoto, Place, Tab } from './lib/types';
 
 type Editor = { placeId?: string; coords?: Coordinates; memory?: Memory; returnTab?: Tab };
+type MemoryDraft = { text: string; date?: string; placeName?: string; newPhotos: PreparedPhoto[]; removedPhotoIds: string[] };
+const photosFor = (memoryId: string, photos: MemoryPhoto[]) => photos.filter(photo => photo.memoryId === memoryId).sort((a, b) => a.order - b.order);
 
 function memoryCount(placeId: string, memories: Memory[]) {
   return memories.filter((memory) => memory.placeId === placeId).length;
@@ -24,6 +28,7 @@ function todayDate() {
 export default function App() {
   const customPlaces = useLiveQuery(() => db.customPlaces.toArray(), [], []) ?? [];
   const memories = useLiveQuery(() => db.memories.toArray(), [], []) ?? [];
+  const photos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
   const places = useMemo(() => [...LANDMARKS, ...customPlaces], [customPlaces]);
   const placeLookup = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const visitedIds = useMemo(() => new Set(memories.map((memory) => memory.placeId)), [memories]);
@@ -37,6 +42,9 @@ export default function App() {
   const [placing, setPlacing] = useState(false);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState('');
+  const [lightbox, setLightbox] = useState<{ photos: MemoryPhoto[]; index: number } | null>(null);
+  useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 2600); return () => window.clearTimeout(timer); }, [toast]);
 
   const matchedPlaces = query.trim()
     ? places.filter((place) => place.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
@@ -77,44 +85,69 @@ export default function App() {
     setInspectedPlaceId(null);
   };
 
-  const saveMemory = async (value: { text: string; date?: string; placeName?: string }) => {
-    if (!editor || !value.text.trim()) return;
+  const saveMemory = async (value: MemoryDraft): Promise<boolean> => {
+    if (!editor || !value.text.trim()) return false;
     try {
-      let placeId = editor.placeId;
-      if (editor.coords) {
-        const newPlace: Place = {
-          id: crypto.randomUUID(),
-          name: value.placeName?.trim() || 'A little spot on campus',
-          kind: 'custom',
-          ...editor.coords,
-        };
-        await db.customPlaces.add(newPlace);
-        placeId = newPlace.id;
-      }
-      if (!placeId) throw new Error('Choose a place first.');
+      const memoryId = editor.memory?.id || crypto.randomUUID();
+      let savedPlaceId = editor.placeId;
       const now = new Date().toISOString();
-      await db.memories.put({
-        id: editor.memory?.id || crypto.randomUUID(),
-        placeId,
-        text: value.text.trim(),
-        eventDate: value.date || undefined,
-        createdAt: editor.memory?.createdAt || now,
-        updatedAt: now,
+      // Atomic write: failed photo storage should not leave orphaned custom pins.
+      await db.transaction('rw', db.customPlaces, db.memories, db.photos, async () => {
+        if (editor.coords) {
+          const newPlace: Place = {
+            id: crypto.randomUUID(),
+            name: value.placeName?.trim() || 'A little spot on campus',
+            kind: 'custom',
+            ...editor.coords,
+          };
+          await db.customPlaces.add(newPlace);
+          savedPlaceId = newPlace.id;
+        }
+        if (!savedPlaceId) throw new Error('Choose a place first.');
+        await db.memories.put({
+          id: memoryId,
+          placeId: savedPlaceId,
+          text: value.text.trim(),
+          eventDate: value.date || undefined,
+          createdAt: editor.memory?.createdAt || now,
+          updatedAt: now,
+        });
+        const existing = await db.photos.where('memoryId').equals(memoryId).toArray();
+        const permittedRemovals = existing.filter(p => value.removedPhotoIds.includes(p.id)).map(p => p.id);
+        if (permittedRemovals.length) await db.photos.bulkDelete(permittedRemovals);
+        const remaining = existing.filter(p => !permittedRemovals.includes(p.id));
+        const nextOrder = remaining.length ? Math.max(...remaining.map(p => p.order)) + 1 : 0;
+        if (value.newPhotos.length) await db.photos.bulkAdd(value.newPhotos.map((photo, index) => ({
+          id: photo.id,
+          memoryId,
+          data: photo.data,
+          name: photo.name,
+          order: nextOrder + index,
+          createdAt: photo.createdAt,
+        })));
       });
       setEditor(null);
       setError(null);
-      setSelectedPlaceId(editor.returnTab === 'capsule' ? null : placeId);
+      setSelectedPlaceId(editor.returnTab === 'capsule' ? null : savedPlaceId || null);
       setTab(editor.returnTab || 'map');
-      setInspectedPlaceId(editor.returnTab === 'capsule' ? null : placeId);
+      // M2 UX: keep the small marker preview; never force-open the detail drawer after saving.
+      setInspectedPlaceId(null);
+      setToast(editor.memory ? 'Memory updated ♡' : 'Memory tucked away ♡');
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save. Please try again.');
+      return false;
     }
   };
 
   const deleteMemory = async (memory: Memory) => {
-    if (!window.confirm('Delete this memory? This cannot be undone.')) return;
+    if (!window.confirm('Delete this memory and its photos? This cannot be undone.')) return;
     try {
-      await db.memories.delete(memory.id);
+      await db.transaction('rw', db.memories, db.photos, async () => {
+        await db.photos.where('memoryId').equals(memory.id).delete();
+        await db.memories.delete(memory.id);
+      });
+      setToast('Memory deleted');
     } catch {
       setError('Could not delete this memory.');
     }
@@ -138,6 +171,7 @@ export default function App() {
           <MapCanvas
             places={places}
             memories={memories}
+            photos={photos}
             mode={mapMode}
             selectedPlaceId={selectedPlaceId}
             placing={placing}
@@ -224,6 +258,7 @@ export default function App() {
                         <span className="memory-card__number">No. {String(sortedMemories.length - index).padStart(2, '0')}</span>
                         <span className="memory-card__date">{memory.eventDate ? shortDate(memory.eventDate) : 'Date not added'}</span>
                       </div>
+                      <MemoryPhotos photos={photosFor(memory.id, photos)} mode="card" onOpen={(items, index) => setLightbox({ photos: items, index })} />
                       <p className="memory-card__text">{memory.text}</p>
                       <div className="memory-card__footer">
                         <button onClick={() => { openPlace(memory.placeId); }} title="Find this memory on the map"><MapPin size={15} /> {place?.name || 'A place on campus'} <ArrowRight size={14} /></button>
@@ -263,6 +298,7 @@ export default function App() {
               {memoriesFor(inspected.id, memories).length ? memoriesFor(inspected.id, memories).map((memory) => (
                 <article className="sheet-entry" key={memory.id}>
                   <div className="sheet-entry__date">{memory.eventDate ? shortDate(memory.eventDate) : 'A memory worth keeping'}</div>
+                  <MemoryPhotos photos={photosFor(memory.id, photos)} mode="sheet" onOpen={(items, index) => setLightbox({ photos: items, index })} />
                   <p>{memory.text}</p>
                   <div className="entry-actions">
                     <button onClick={() => { setEditor({ placeId: inspected.id, memory }); setInspectedPlaceId(null); }}>Edit</button>
@@ -283,18 +319,22 @@ export default function App() {
         editor={editor}
         place={editor.placeId ? placeLookup.get(editor.placeId) : undefined}
         onClose={() => { setEditor(null); setError(null); }}
-        onSave={(value) => void saveMemory(value)}
+        savedPhotos={editor.memory ? photosFor(editor.memory.id, photos) : []}
+        onSave={saveMemory}
         error={error}
       />}
+      {lightbox && <PhotoLightbox photos={lightbox.photos} startIndex={lightbox.index} onClose={() => setLightbox(null)} />}
+      {toast && <div className="memory-toast" role="status">{toast}</div>}
     </div>
   );
 }
 
-function MemoryEditor({ editor, place, onClose, onSave, error }: {
+function MemoryEditor({ editor, place, savedPhotos, onClose, onSave, error }: {
   editor: Editor;
   place?: Place;
+  savedPhotos: MemoryPhoto[];
   onClose: () => void;
-  onSave: (value: { text: string; date?: string; placeName?: string }) => void;
+  onSave: (value: MemoryDraft) => Promise<boolean>;
   error: string | null;
 }) {
   const [placeName, setPlaceName] = useState('');
@@ -315,15 +355,39 @@ function MemoryEditor({ editor, place, onClose, onSave, error }: {
     });
   }
   const [saving, setSaving] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [newPhotos, setNewPhotos] = useState<PreparedPhoto[]>([]);
+  const [removedPhotoIds, setRemovedPhotoIds] = useState<string[]>([]);
+  const existingPhotos = savedPhotos.filter(photo => !removedPhotoIds.includes(photo.id));
+  const savedPhotoUrls = usePhotoUrls(savedPhotos);
+  const newPhotoUrls = usePhotoUrls(newPhotos);
+  const photoCount = existingPhotos.length + newPhotos.length;
+
+  async function addPhotos(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!files.length) return;
+    const allowed = Math.max(0, MAX_PHOTOS_PER_MEMORY - photoCount);
+    if (!allowed) { setPhotoError(`Up to ${MAX_PHOTOS_PER_MEMORY} photos per memory for now.`); return; }
+    setProcessing(true);
+    setPhotoError(files.length > allowed ? `Only ${allowed} more photo${allowed === 1 ? '' : 's'} can be added.` : '');
+    const prepared: PreparedPhoto[] = [];
+    for (const file of files.slice(0, allowed)) {
+      try { prepared.push(await preparePhoto(file)); }
+      catch (reason) { setPhotoError(reason instanceof Error ? reason.message : 'Could not read that photo.'); }
+    }
+    setNewPhotos(previous => [...previous, ...prepared]);
+    setProcessing(false);
+  }
   const isNewCustom = Boolean(editor.coords);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!text.trim() || saving) return;
+    if (!text.trim() || saving || processing) return;
     setSaving(true);
-    onSave({ text, date: date || undefined, placeName });
-    // React will unmount on success. In the event of a save failure, allow retry.
-    window.setTimeout(() => setSaving(false), 1000);
+    try { await onSave({ text, date: date || undefined, placeName, newPhotos, removedPhotoIds }); }
+    finally { setSaving(false); }
   }
   return (
     <div className="editor-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -333,6 +397,29 @@ function MemoryEditor({ editor, place, onClose, onSave, error }: {
         <p className="form-subtitle">A couple words or a whole story. It's yours to tell.</p>
         {isNewCustom ? <label className="form-field">Name this spot <span>Optional</span><input autoFocus maxLength={65} value={placeName} onChange={(event) => setPlaceName(event.target.value)} placeholder="e.g. That bench outside UCC" /></label> : <div className="editor-place"><MapPin size={16} /> {place?.name}</div>}
         <label className="form-field form-field--memory">The memory <span>Required</span><textarea autoFocus={!isNewCustom} rows={5} value={text} onChange={(event) => setText(event.target.value)} placeholder="I remember when..." required maxLength={15000} /></label>
+        <div className="editor-photo-section">
+          <div className="photo-section-heading"><strong>Add photos <span>Optional</span></strong><small>{photoCount}/{MAX_PHOTOS_PER_MEMORY}</small></div>
+          <div className="editor-photo-grid">
+            {existingPhotos.map((photo, index) => (
+              <div className="editor-photo" key={photo.id}>
+                {savedPhotoUrls.get(photo.id) && <img src={savedPhotoUrls.get(photo.id)} alt={`Saved memory photo ${index + 1}`} />}
+                <button type="button" aria-label={`Remove saved photo ${index + 1}`} onClick={() => setRemovedPhotoIds(ids => [...ids, photo.id])}><X size={15} /></button>
+              </div>
+            ))}
+            {newPhotos.map((photo, index) => (
+              <div className="editor-photo" key={photo.id}>
+                {newPhotoUrls.get(photo.id) && <img src={newPhotoUrls.get(photo.id)} alt={`New photo ${index + 1}`} />}
+                <button type="button" aria-label={`Remove new photo ${index + 1}`} onClick={() => setNewPhotos(items => items.filter(item => item.id !== photo.id))}><X size={15} /></button>
+              </div>
+            ))}
+            {photoCount < MAX_PHOTOS_PER_MEMORY && <label className={`photo-upload ${processing ? 'photo-upload--busy' : ''}`}>
+              <input aria-label="Choose memory photos" type="file" accept="image/*" multiple onChange={(event) => void addPhotos(event)} disabled={processing || saving} />
+              <ImagePlus size={21} /><span>{processing ? 'Adding…' : 'Photos'}</span>
+            </label>}
+          </div>
+          {photoError && <p className="photo-error" role="alert">{photoError}</p>}
+          <p className="photo-helper">Up to 8 images · resized to save space · stored only on this device.</p>
+        </div>
         <div className="form-field date-field">
           <label htmlFor="date-precision">When did it happen? <span>Optional</span></label>
           <div className="date-controls">
@@ -347,9 +434,9 @@ function MemoryEditor({ editor, place, onClose, onSave, error }: {
             {datePrecision === 'day' && <input aria-label="Exact date of memory" type="date" max={todayDate()} value={date} onChange={(event) => setDate(event.target.value)} required />}
           </div>
         </div>
-        <p className="form-hint">A year is enough. Photos arrive in M2!</p>
+        <p className="form-hint">A year is enough. You can always add more details later.</p>
         {error && <div className="form-error" role="alert">{error}</div>}
-        <div className="editor-buttons"><button type="button" className="button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back</button><button type="submit" className="button-primary" disabled={!text.trim() || saving}><Check size={17} /> {editor.memory ? 'Save changes' : 'Save memory'}</button></div>
+        <div className="editor-buttons"><button type="button" className="button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back</button><button type="submit" className="button-primary" disabled={!text.trim() || saving || processing}><Check size={17} /> {saving ? 'Saving…' : editor.memory ? 'Save changes' : 'Save memory'}</button></div>
       </form>
     </div>
   );

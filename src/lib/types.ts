@@ -11,10 +11,20 @@ export type Memory = {
   id: string;
   placeId: string;
   text: string;
-  /** Optional memory date with remembered precision (YYYY, YYYY-MM, YYYY-MM-DD). */
+  /** Optional date with the precision actually remembered (YYYY, YYYY-MM, YYYY-MM-DD). */
   eventDate?: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** Photo bytes live in a separate table so M1 memories remain untouched. */
+export type MemoryPhoto = {
+  id: string;
+  memoryId: string;
+  data: Blob;
+  name: string;
+  order: number;
+  createdAt: string;
 };
 
 export type MapMode = 'memories' | 'explore';

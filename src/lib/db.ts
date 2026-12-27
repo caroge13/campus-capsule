@@ -1,26 +1,32 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Memory, Place } from './types';
+import type { Memory, MemoryPhoto, Place } from './types';
 
 const db = new Dexie('campus-capsule-v1') as Dexie & {
   customPlaces: EntityTable<Place, 'id'>;
   memories: EntityTable<Memory, 'id'>;
+  photos: EntityTable<MemoryPhoto, 'id'>;
 };
 
+// Keep original M1 database name and v1 schema. v2 adds a photo store;
+// IndexedDB upgrades in place without deleting any existing memories.
 db.version(1).stores({
   customPlaces: 'id, name',
   memories: 'id, placeId, eventDate, createdAt',
+});
+db.version(2).stores({
+  customPlaces: 'id, name',
+  memories: 'id, placeId, eventDate, createdAt',
+  photos: 'id, memoryId, order',
 });
 
 export { db };
 
 export const memoriesFor = (placeId: string, memories: Memory[]) =>
-  memories.filter((memory) => memory.placeId === placeId)
+  memories.filter(memory => memory.placeId === placeId)
     .sort((a, b) => (b.eventDate || b.createdAt).localeCompare(a.eventDate || a.createdAt));
 
 export const shortDate = (value?: string) => {
   if (!value) return 'Date not added';
-  // Dates are stored at the precision the author remembers: YYYY,
-  // YYYY-MM, or YYYY-MM-DD. Never invent an arbitrary month/day in the UI.
   if (/^\d{4}$/.test(value)) return value;
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
     const [year, month] = value.split('-').map(Number);

@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import maplibregl, { type Map as MapLibreMap, type Marker, type Popup } from 'maplibre-gl';
-import type { Coordinates, MapMode, Memory, Place } from '../lib/types';
+import type { Coordinates, MapMode, Memory, MemoryPhoto, Place } from '../lib/types';
 import { WESTERN } from '../lib/places';
 import { memoriesFor, shortDate } from '../lib/db';
 
 type Props = {
   places: Place[];
   memories: Memory[];
+  photos: MemoryPhoto[];
   mode: MapMode;
   selectedPlaceId: string | null;
   placing: boolean;
@@ -19,7 +20,7 @@ type Props = {
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 
 export default function MapCanvas({
-  places, memories, mode, selectedPlaceId, placing,
+  places, memories, photos, mode, selectedPlaceId, placing,
   onSelect, onOpen, onAdd, onProposePin,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -214,7 +215,17 @@ export default function MapCanvas({
     const title = document.createElement('h3');
     title.textContent = place.name;
     popup.append(eyebrow, title);
+    let previewUrl: string | null = null;
     if (entries.length) {
+      const preview = photos.filter(photo => photo.memoryId === entries[0].id).sort((a, b) => a.order - b.order)[0];
+      if (preview) {
+        previewUrl = URL.createObjectURL(preview.data);
+        const image = document.createElement('img');
+        image.className = 'pin-popup__photo';
+        image.alt = 'A photo from this memory';
+        image.src = previewUrl;
+        popup.append(image);
+      }
       const excerpt = document.createElement('p');
       excerpt.className = 'pin-popup__excerpt';
       excerpt.textContent = `“${entries[0].text.slice(0, 105)}${entries[0].text.length > 105 ? '…' : ''}”`;
@@ -264,8 +275,9 @@ export default function MapCanvas({
     return () => {
       popupRef.current?.remove();
       popupRef.current = null;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
-  }, [selectedPlaceId, places, memories]);
+  }, [selectedPlaceId, places, memories, photos]);
 
   return <div ref={rootRef} className={`map-canvas${placing ? ' map-canvas--placing' : ''}`} aria-label="Interactive Western University campus map" />;
 }
