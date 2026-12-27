@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  ArrowLeft, ArrowRight, BookHeart, Check, Compass, Heart, MapPin,
+  ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
   Plus, Search, Sparkles, Trash2, X,
 } from 'lucide-react';
 import MapCanvas from './components/MapCanvas';
@@ -176,11 +176,12 @@ export default function App() {
               )}
             </div>
             <div className="map-tools">
-              <div className="segmented" aria-label="Map view">
-                <button className={mapMode === 'memories' ? 'active' : ''} onClick={() => setMapMode('memories')} aria-pressed={mapMode === 'memories'}><Heart size={15} /> My memories</button>
-                <button className={mapMode === 'explore' ? 'active' : ''} onClick={() => setMapMode('explore')} aria-pressed={mapMode === 'explore'}><Compass size={15} /> Explore</button>
-              </div>
-              <span className="explore-count">{visitedLandmarks}/{LANDMARKS.length} explored</span>
+              <button
+                className={`explore-toggle ${mapMode === 'explore' ? 'active' : ''}`}
+                aria-pressed={mapMode === 'explore'}
+                onClick={() => setMapMode((current) => current === 'explore' ? 'memories' : 'explore')}
+              ><Compass size={15} /> Explore campus</button>
+              {mapMode === 'explore' && <span className="explore-count">{visitedLandmarks}/{LANDMARKS.length} explored</span>}
             </div>
           </header>
 
@@ -197,7 +198,7 @@ export default function App() {
               {placing ? <X size={18} /> : <Plus size={18} />}
               {placing ? 'Cancel pin' : 'Drop a memory'}
             </button>
-            <span className="long-press-tip">Or press and hold any spot on the map</span>
+            <span className="long-press-tip">Or double-click (desktop) / hold (mobile)</span>
           </div>
         </div>
 
@@ -299,6 +300,20 @@ function MemoryEditor({ editor, place, onClose, onSave, error }: {
   const [placeName, setPlaceName] = useState('');
   const [text, setText] = useState(editor.memory?.text ?? '');
   const [date, setDate] = useState(editor.memory?.eventDate ?? '');
+  type Precision = 'none' | 'year' | 'month' | 'day';
+  const [datePrecision, setDatePrecision] = useState<Precision>(() => {
+    const initial = editor.memory?.eventDate;
+    return !initial ? 'none' : initial.length === 4 ? 'year' : initial.length === 7 ? 'month' : 'day';
+  });
+  function changePrecision(next: Precision) {
+    setDatePrecision(next);
+    setDate((previous) => {
+      if (next === 'none') return '';
+      if (next === 'year') return previous.slice(0, 4);
+      if (next === 'month') return previous.length >= 7 ? previous.slice(0, 7) : '';
+      return previous.length === 10 ? previous : '';
+    });
+  }
   const [saving, setSaving] = useState(false);
   const isNewCustom = Boolean(editor.coords);
 
@@ -318,8 +333,21 @@ function MemoryEditor({ editor, place, onClose, onSave, error }: {
         <p className="form-subtitle">A couple words or a whole story. It's yours to tell.</p>
         {isNewCustom ? <label className="form-field">Name this spot <span>Optional</span><input autoFocus maxLength={65} value={placeName} onChange={(event) => setPlaceName(event.target.value)} placeholder="e.g. That bench outside UCC" /></label> : <div className="editor-place"><MapPin size={16} /> {place?.name}</div>}
         <label className="form-field form-field--memory">The memory <span>Required</span><textarea autoFocus={!isNewCustom} rows={5} value={text} onChange={(event) => setText(event.target.value)} placeholder="I remember when..." required maxLength={15000} /></label>
-        <label className="form-field">When did it happen? <span>Optional</span><input type="date" max={todayDate()} value={date} onChange={(event) => setDate(event.target.value)} /></label>
-        <p className="form-hint">You can leave the date blank if you don't remember it exactly. Photos arrive in M2!</p>
+        <div className="form-field date-field">
+          <label htmlFor="date-precision">When did it happen? <span>Optional</span></label>
+          <div className="date-controls">
+            <select id="date-precision" aria-label="How much of the memory date do you remember?" value={datePrecision} onChange={(event) => changePrecision(event.target.value as Precision)}>
+              <option value="none">Not sure</option>
+              <option value="year">Just the year</option>
+              <option value="month">Month + year</option>
+              <option value="day">Exact date</option>
+            </select>
+            {datePrecision === 'year' && <input aria-label="Year of memory" type="text" inputMode="numeric" placeholder="e.g. 2023" pattern="[0-9]{4}" maxLength={4} value={date} onChange={(event) => setDate(event.target.value.replace(/\D/g, ''))} required />}
+            {datePrecision === 'month' && <input aria-label="Month and year of memory" type="month" max={todayDate().slice(0, 7)} value={date} onChange={(event) => setDate(event.target.value)} required />}
+            {datePrecision === 'day' && <input aria-label="Exact date of memory" type="date" max={todayDate()} value={date} onChange={(event) => setDate(event.target.value)} required />}
+          </div>
+        </div>
+        <p className="form-hint">A year is enough. Photos arrive in M2!</p>
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="editor-buttons"><button type="button" className="button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back</button><button type="submit" className="button-primary" disabled={!text.trim() || saving}><Check size={17} /> {editor.memory ? 'Save changes' : 'Save memory'}</button></div>
       </form>

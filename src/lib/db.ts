@@ -19,8 +19,18 @@ export const memoriesFor = (placeId: string, memories: Memory[]) =>
 
 export const shortDate = (value?: string) => {
   if (!value) return 'Date not added';
-  const normalized = value.length === 10 ? `${value}T12:00:00` : value;
-  return new Date(normalized).toLocaleDateString('en-CA', {
-    month: 'short', day: 'numeric', year: 'numeric',
-  });
+  // Dates are stored at the precision the author remembers: YYYY,
+  // YYYY-MM, or YYYY-MM-DD. Never invent an arbitrary month/day in the UI.
+  if (/^\d{4}$/.test(value)) return value;
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+    const [year, month] = value.split('-').map(Number);
+    return new Intl.DateTimeFormat('en-CA', { month: 'short', year: 'numeric' })
+      .format(new Date(year, month - 1, 1, 12));
+  }
+  if (/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })
+      .format(new Date(year, month - 1, day, 12));
+  }
+  return 'Date not added';
 };

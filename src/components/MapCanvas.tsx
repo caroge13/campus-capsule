@@ -49,6 +49,8 @@ export default function MapCanvas({
       attributionControl: { compact: true },
     });
     mapRef.current = map;
+    // Double-click creates a personal memory instead of unexpectedly zooming.
+    map.doubleClickZoom.disable();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 
     // Explicit tap-to-place mode is a mobile-friendly alternative to a long press.
@@ -58,10 +60,17 @@ export default function MapCanvas({
       }
     };
     map.on('click', onMapClick);
-    map.on('contextmenu', (event) => {
+    const onDoubleClick = (event: maplibregl.MapMouseEvent) => {
+      // On touch devices long-press and the explicit button are more reliable.
+      if (placingRef.current || window.matchMedia('(pointer: coarse)').matches) return;
       event.preventDefault();
       handlersRef.current.onProposePin({ lng: event.lngLat.lng, lat: event.lngLat.lat });
-    });
+    };
+    map.on('dblclick', onDoubleClick);
+    // Long-press shouldn't open a browser context menu. Right-click alone
+    // should not accidentally create a memory.
+    const onContextMenu = (event: maplibregl.MapMouseEvent) => event.preventDefault();
+    map.on('contextmenu', onContextMenu);
 
     let pressTimer: ReturnType<typeof setTimeout> | null = null;
     let startX = 0;
@@ -105,6 +114,9 @@ export default function MapCanvas({
 
     return () => {
       cancel();
+      map.off('click', onMapClick);
+      map.off('dblclick', onDoubleClick);
+      map.off('contextmenu', onContextMenu);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
@@ -151,6 +163,7 @@ export default function MapCanvas({
         place.kind === 'custom' ? 'capsule-pin--custom' : '',
         mode === 'explore' && !count && place.kind === 'landmark' ? 'capsule-pin--explore' : '',
         mode === 'memories' && !count ? 'capsule-pin--quiet' : '',
+        mode === 'explore' && count ? 'capsule-pin--quiet-in-explore' : '',
       ].filter(Boolean).join(' ');
       visual.innerHTML = count ? '<span aria-hidden="true">♥</span>' : place.kind === 'custom'
         ? '<span aria-hidden="true">✦</span>'
@@ -159,6 +172,11 @@ export default function MapCanvas({
       hitTarget.addEventListener('click', (event) => {
         event.stopPropagation();
         handlersRef.current.onSelect(place.id);
+      });
+      // Double-click is reserved for empty map locations, not existing pins.
+      hitTarget.addEventListener('dblclick', (event) => {
+        event.stopPropagation();
+        event.preventDefault();
       });
       hitTarget.append(visual);
       anchor.append(hitTarget);
@@ -224,12 +242,21 @@ export default function MapCanvas({
     actions.append(open, add);
     popup.append(actions);
 
+    // Keep the location visible: the preview sits horizontally beside the pin.
+    // Choose whichever side has more space, so edge pins remain usable.
+    const projected = map.project([place.lng, place.lat]);
+    const containerWidth = map.getContainer().clientWidth;
+    const anchor = projected.x < containerWidth / 2 ? 'left' : 'right';
+    const availableSide = anchor === 'left' ? containerWidth - projected.x : projected.x;
+    const popupWidth = Math.min(260, Math.max(140, Math.floor(availableSide - 30)));
+    const offsetX = anchor === 'left' ? 18 : -18;
     popupRef.current = new maplibregl.Popup({
       closeButton: true,
       closeOnClick: false,
-      offset: [0, -24],
-      maxWidth: '300px',
-      className: 'capsule-popup',
+      anchor,
+      offset: [offsetX, -20],
+      maxWidth: `${popupWidth}px`,
+      className: `capsule-popup capsule-popup--side${popupWidth < 205 ? ' capsule-popup--compact' : ''}`,
     }).setLngLat([place.lng, place.lat]).setDOMContent(popup).addTo(map);
 
     // Do not recenter the map when selecting a pin: the popup should appear
