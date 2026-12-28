@@ -6,6 +6,7 @@ const db = new Dexie('campus-capsule-v1') as Dexie & {
   memories: EntityTable<Memory, 'id'>;
   photos: EntityTable<MemoryPhoto, 'id'>;
   placeVisits: EntityTable<PlaceVisit, 'placeId'>;
+  explorePlaces: EntityTable<Place, 'id'>;
 };
 
 // Keep original M1 database name and v1 schema. v2 adds a photo store;
@@ -26,6 +27,15 @@ db.version(3).stores({
   memories: 'id, placeId, eventDate, createdAt',
   photos: 'id, memoryId, order',
   placeVisits: 'placeId',
+});
+
+// v4 stores a personal Places to Go list without mutating any memories/photos.
+db.version(4).stores({
+  customPlaces: 'id, name',
+  memories: 'id, placeId, eventDate, createdAt',
+  photos: 'id, memoryId, order',
+  placeVisits: 'placeId',
+  explorePlaces: 'id, name',
 });
 
 export { db };

@@ -285,3 +285,77 @@
 .backup-error,.backup-success{margin:14px 0 0;font-size:12px;line-height:1.55;overflow-wrap:anywhere;}
 .backup-error{color:#ac4739;}.backup-success{color:#326e68;}
 @media(max-width:700px){.backup-layer{align-items:flex-end;padding:0;}.backup-dialog{width:100%;max-height:92dvh;border-radius:23px 23px 0 0;padding:25px 22px calc(25px + env(safe-area-inset-bottom,0px));}.backup-dialog h2{font-size:28px;}}
+
+/* M5.1: functional layout stability, not the visual redesign. */
+/* Only the editor's middle content scrolls. Header/footer do not shift at scroll limits. */
+.editor-card,
+.editor-card.editor-card--anchored {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+  overscroll-behavior:contain;
+}
+.editor-card .editor-fixed-heading{flex:0 0 auto;min-width:0;}
+.editor-card .editor-scroll-content{
+  flex:1 1 auto;
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#dec7b9 transparent;
+  padding:3px 3px 8px 0;
+}
+.editor-card .editor-buttons,
+.editor-card--anchored .editor-buttons{
+  position:static;
+  flex:0 0 auto;
+  margin-top:0;
+  padding:13px 0 0;
+  border-top:1px solid #eee0d4;
+  background:#fffbf5;
+  z-index:auto;
+}
+/* The draft editor is laid out relative to the actual map. It is clamped to the
+   entire visible map viewport and follows the geographic marker as the map moves. */
+.capsule-draft-desktop{
+  position:absolute;
+  z-index:9;
+  pointer-events:auto;
+  background:#fffbf5;
+  border:1px solid #eeddd0;
+  border-radius:19px;
+  box-shadow:0 15px 44px #26394942;
+  overflow:visible;
+}
+.capsule-draft-desktop::before{
+  content:'';
+  position:absolute;
+  top:var(--connector-y,50%);
+  width:13px;
+  border-top:2px solid #ec8367;
+  pointer-events:none;
+}
+.capsule-draft-desktop[data-side="left"]::before{left:-13px;}
+.capsule-draft-desktop[data-side="right"]::before{right:-13px;}
+.capsule-draft-desktop .editor-card--anchored{
+  height:100%;
+  max-height:100%;
+  box-shadow:none;
+  border-radius:19px;
+}
+.capsule-draft-mobile .editor-card--anchored{
+  display:flex;
+  flex-direction:column;
+  height:min(62dvh,600px);
+  max-height:min(62dvh,600px);
+}
+@media(max-width:700px){
+  .editor-layer .editor-card{height:min(93dvh,800px);}
+  .capsule-draft-mobile .editor-card--anchored{height:min(62dvh,600px);}
+  .editor-card .editor-buttons{padding-bottom:env(safe-area-inset-bottom,0px);}
+}
+@media(max-height:640px) and (min-width:701px){
+  .editor-card.editor-card--anchored{max-height:100%;}
+  .editor-card .form-subtitle{margin-bottom:12px;}
+}

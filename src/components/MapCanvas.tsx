@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import maplibregl, { type Map as MapLibreMap, type Marker, type Popup } from 'maplibre-gl';
+import maplibregl, { type Map as MapLibreMap, type Marker } from 'maplibre-gl';
 import type { Coordinates, MapMode, Memory, MemoryPhoto, Place } from '../lib/types';
 import type { WalkingRoute } from '../lib/routing';
 import { WESTERN } from '../lib/places';
+import { classifyLocation, categoryForPlace } from '../lib/placeCategories';
 import { memoriesLoggedAt, shortDate } from '../lib/db';
+import { choosePreviewSize, layoutPreview } from '../lib/popupGeometry';
+import { isExploreEligible, campusZone } from '../lib/explorationCatalog';
 
 type Props = {
   places: Place[];
@@ -22,6 +25,12 @@ type Props = {
   onAdd: (id: string) => void;
   onProposePin: (coordinates: Coordinates) => void;
   onDirections: (id: string) => void;
+  onExploreToggle: (id: string) => void;
+  exploreIds: Set<string>;
+  onDiscoverLabels: (places: Place[]) => void;
+  choosingExplorePoint: boolean;
+  onExplorePoint: (coords: Coordinates) => void;
+  forcedLabels: Place[];
   route?: WalkingRoute | null;
   routeStart?: Coordinates | null;
   routeTarget?: Place;
@@ -67,32 +76,34 @@ const excludedLabelLayer = /road|highway|motorway|tunnel|bridge|housenumber|coun
 export default function MapCanvas({
   places, memories, photos, mode, selectedPlaceId, placing,
   draftCoords, draftEditor, onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin,
-  onDirections, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
+  onDirections, onExploreToggle, exploreIds, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRefs = useRef<Marker[]>([]);
   const markerElementRefs = useRef<Map<string, { visual: HTMLSpanElement; anchor: HTMLDivElement }>>(new Map());
-  const popupRef = useRef<Popup | null>(null);
-  const draftPopupRef = useRef<Popup | null>(null);
+  const popupRef = useRef<HTMLElement | null>(null);
   const draftMarkerRef = useRef<Marker | null>(null);
-  const handlersRef = useRef({ onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart });
+  const handlersRef = useRef({ onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onDiscoverLabels, onExplorePoint });
   const placesRef = useRef(places);
   const placingRef = useRef(placing);
   const hasDraftRef = useRef(Boolean(draftCoords));
   const choosingRouteStartRef = useRef(choosingRouteStart);
+  const choosingExplorePointRef = useRef(choosingExplorePoint);
+  const labelMarkersRef = useRef<Marker[]>([]);
   const routeStartMarkerRef = useRef<Marker | null>(null);
   const liveMarkerRef = useRef<Marker | null>(null);
   const destinationMarkerRef = useRef<Marker | null>(null);
   const [draftHost, setDraftHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    handlersRef.current = { onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart };
+    handlersRef.current = { onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onDiscoverLabels, onExplorePoint };
     placesRef.current = places;
     placingRef.current = placing;
     hasDraftRef.current = Boolean(draftCoords);
     choosingRouteStartRef.current = choosingRouteStart;
-  }, [onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, places, placing, draftCoords, choosingRouteStart]);
+    choosingExplorePointRef.current = choosingExplorePoint;
+  }, [onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onDiscoverLabels, onExplorePoint, places, placing, draftCoords, choosingRouteStart, choosingExplorePoint]);
 
   useEffect(() => {
     if (!rootRef.current) return;
@@ -132,13 +143,14 @@ export default function MapCanvas({
         const existing = placesRef.current.find(place =>
           normalize(place.name) === normalize(name) && distanceMeters(place, coords) < MAX_LABEL_DISTANCE_METERS,
         );
-        return existing || { id: stableLabelId(name, coords), name, kind: 'secondary', category: 'Campus place', ...coords };
+        return existing || { id: stableLabelId(name, coords), name, kind: 'secondary', category: classifyLocation(name, result.properties), ...coords };
       }
       return null;
     }
 
     const onMapClick = (event: maplibregl.MapMouseEvent) => {
       if (hasDraftRef.current) return;
+      if (choosingExplorePointRef.current) { handlersRef.current.onExplorePoint({ lng:event.lngLat.lng, lat:event.lngLat.lat }); return; }
       if (choosingRouteStartRef.current) {
         handlersRef.current.onRouteStart({ lng: event.lngLat.lng, lat: event.lngLat.lat });
         return;
@@ -154,6 +166,7 @@ export default function MapCanvas({
     const onDoubleClick = (event: maplibregl.MapMouseEvent) => {
       event.preventDefault();
       if (hasDraftRef.current) return;
+      if (choosingExplorePointRef.current) { handlersRef.current.onExplorePoint({lng:event.lngLat.lng,lat:event.lngLat.lat}); return; }
       if (choosingRouteStartRef.current) {
         handlersRef.current.onRouteStart({ lng: event.lngLat.lng, lat: event.lngLat.lat });
         return;
@@ -169,10 +182,31 @@ export default function MapCanvas({
     map.on('contextmenu', onContextMenu);
 
     const onMouseMove = (event: maplibregl.MapMouseEvent) => {
-      if (placingRef.current || choosingRouteStartRef.current) { map.getCanvas().style.cursor = 'crosshair'; return; }
+      if (placingRef.current || choosingRouteStartRef.current || choosingExplorePointRef.current) { map.getCanvas().style.cursor = 'crosshair'; return; }
       map.getCanvas().style.cursor = namedLabel(event) ? 'pointer' : '';
     };
     map.on('mousemove', onMouseMove);
+    const labelSeen = new Set<string>();
+    const scanNamedLabels = () => {
+      const layers = map.getStyle()?.layers?.filter(layer => layer.type === 'symbol' && Boolean(layer.layout?.['text-field']) &&
+        !excludedLabelLayer.test(`${layer.id} ${layer['source-layer'] || ''}`)).map(layer=>layer.id) ?? [];
+      if (!layers.length) return;
+      const hits = map.queryRenderedFeatures(undefined, {layers});
+      const additions: Place[] = [];
+      for (const feature of hits) {
+        const name = feature.properties?.name_en || feature.properties?.name;
+        if (typeof name !== 'string' || name.length > 100 || !name.trim()) continue;
+        const location = featureCenter(feature, {lng:0,lat:0});
+        if (!location.lng || !location.lat || !campusZone(location.lat,location.lng)) continue;
+        const candidate: Place = {id:stableLabelId(name,location),name:name.trim(),...location,kind:'secondary',category:classifyLocation(name,feature.properties)};
+        if (!isExploreEligible({name:candidate.name,category:candidate.category,tags:feature.properties})) continue;
+        const id = normalize(name);
+        if (labelSeen.has(id)) continue;
+        labelSeen.add(id); additions.push(candidate);
+      }
+      if (additions.length) handlersRef.current.onDiscoverLabels(additions);
+    };
+    map.on('idle', scanNamedLabels);
 
     let pressTimer: ReturnType<typeof setTimeout> | null = null;
     let startX = 0;
@@ -185,7 +219,7 @@ export default function MapCanvas({
     };
     const down = (event: PointerEvent) => {
       // Long-press is deliberately touch-only; desktop users double-click.
-      if (hasDraftRef.current || placingRef.current || choosingRouteStartRef.current || event.pointerType !== 'touch' || event.button !== 0) return;
+      if (hasDraftRef.current || placingRef.current || choosingRouteStartRef.current || choosingExplorePointRef.current || event.pointerType !== 'touch' || event.button !== 0) return;
       startX = event.clientX;
       startY = event.clientY;
       cancel();
@@ -221,15 +255,16 @@ export default function MapCanvas({
       map.off('dblclick', onDoubleClick);
       map.off('contextmenu', onContextMenu);
       map.off('mousemove', onMouseMove);
+      map.off('idle', scanNamedLabels);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointerleave', up);
       canvas.removeEventListener('pointercancel', up);
       markerRefs.current.forEach(m => m.remove());
+      labelMarkersRef.current.forEach(m=>m.remove());
       markerElementRefs.current.clear();
       popupRef.current?.remove();
-      draftPopupRef.current?.remove();
       draftMarkerRef.current?.remove();
       routeStartMarkerRef.current?.remove();
       liveMarkerRef.current?.remove();
@@ -286,6 +321,23 @@ export default function MapCanvas({
     });
   }, [places, memories, mode]);
 
+  // Explicit affiliate names are rendered as labels rather than pins, even
+  // when the selected tile style omits their text at this zoom level.
+  useEffect(() => {
+    const map = mapRef.current;
+    labelMarkersRef.current.forEach(marker=>marker.remove());
+    labelMarkersRef.current = [];
+    if (!map) return;
+    for (const place of forcedLabels) {
+      const anchor = document.createElement('button');
+      anchor.type='button'; anchor.className='cc-affiliate-label'; anchor.textContent=place.name;
+      anchor.title=`Open ${place.name}`; anchor.setAttribute('aria-label',`Open ${place.name}`);
+      anchor.addEventListener('click',(event)=> { event.stopPropagation(); handlersRef.current.onLabelSelect(place); });
+      labelMarkersRef.current.push(new maplibregl.Marker({element:anchor,anchor:'center'}).setLngLat([place.lng,place.lat]).addTo(map));
+    }
+    return () => {labelMarkersRef.current.forEach(marker=>marker.remove());labelMarkersRef.current=[];};
+  }, [forcedLabels]);
+
   useEffect(() => {
     markerElementRefs.current.forEach(({ visual, anchor }, id) => {
       const isSelected = id === selectedPlaceId;
@@ -316,7 +368,7 @@ export default function MapCanvas({
     header.append(close);
     const eyebrow = document.createElement('span');
     eyebrow.className = 'pin-popup__eyebrow';
-    eyebrow.textContent = place.kind === 'custom' ? '✦ Your special spot' : place.category || 'Western';
+    eyebrow.textContent = place.kind === 'custom' ? '✦ Your special spot' : categoryForPlace(place);
     const title = document.createElement('h3');
     title.textContent = place.name;
     header.append(eyebrow, title);
@@ -387,35 +439,69 @@ export default function MapCanvas({
     navigate.textContent = '↗ Directions';
     navigate.addEventListener('click', () => handlersRef.current.onDirections(place.id));
     actions.append(navigate);
+    const wishlist = document.createElement('button');
+    wishlist.type='button'; wishlist.className='pin-popup__wishlist';
+    wishlist.textContent=exploreIds.has(place.id) ? '✓ In Places to Go' : '＋ Add to Places to Go';
+    wishlist.addEventListener('click',()=>handlersRef.current.onExploreToggle(place.id));
+    actions.append(wishlist);
     popup.append(actions);
 
-    // All previews stay geographically anchored, including nameless-pin labels.
-    const projected = map.project([place.lng, place.lat]);
-    const width = map.getContainer().clientWidth;
-    const anchor = projected.x < width / 2 ? 'left' : 'right';
-    const available = anchor === 'left' ? width - projected.x : projected.x;
-    const popupWidth = Math.min(295, Math.max(165, Math.floor(available - 30)));
-    popupRef.current = new maplibregl.Popup({
-      closeButton: false,
-      closeOnClick: false,
-      anchor,
-      offset: anchor === 'left' ? [18, -12] : [-18, -12],
-      maxWidth: `${popupWidth}px`,
-      className: `capsule-popup capsule-popup--side${popupWidth < 210 ? ' capsule-popup--compact' : ''}`,
-    }).setLngLat([place.lng, place.lat]).setDOMContent(popup).addTo(map);
+    // M5.2: selected-place previews are map-relative DOM overlays, not
+    // MapLibre popups. MapLibre's side anchors vertically center tall cards,
+    // which could place the top of the card *above* the visible viewport.
+    // Positioning after layout means both short and photo-heavy cards fit.
+    const container = map.getContainer();
+    const host = document.createElement('section');
+    host.className = 'capsule-place-preview';
+    host.setAttribute('aria-label', `Preview for ${place.name}`);
+    host.dataset.placement = 'right';
+    host.append(popup);
+    host.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
+    host.addEventListener('touchmove', event => event.stopPropagation(), { passive: true });
+    container.append(host);
+    popupRef.current = host;
 
+    // Avoid global map pans on selection: the geographic marker remains at
+    // the precise location the user clicked, even at viewport edges.
+    const position = () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width < 120 || height < 120) return;
+      const point = map.project([place.lng, place.lat]);
+      const px = point.x;
+      const py = point.y;
+      const visible = px >= 0 && px <= width && py >= 0 && py <= height;
+      host.hidden = !visible;
+      if (!visible) return;
+
+      const sizing = choosePreviewSize(width, px);
+      host.style.width = `${Math.floor(sizing.width)}px`;
+      host.style.maxHeight = `${Math.max(110, height - 24)}px`;
+      const cardHeight = host.offsetHeight;
+      const layout = layoutPreview(width, height, px, py, sizing.width, cardHeight, sizing);
+      host.dataset.placement = layout.placement;
+      host.style.left = `${Math.round(layout.left)}px`;
+      host.style.top = `${Math.round(layout.top)}px`;
+
+    };
+    position();
+    const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(position) : null;
+    resize?.observe(host);
+    map.on('move', position);
+    map.on('resize', position);
     return () => {
-      popupRef.current?.remove();
-      popupRef.current = null;
+      resize?.disconnect();
+      map.off('move', position);
+      map.off('resize', position);
+      host.remove();
+      if (popupRef.current === host) popupRef.current = null;
       urls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [selectedPlaceId, places, memories, photos, draftCoords]);
+  }, [selectedPlaceId, places, memories, photos, draftCoords, exploreIds]);
 
   useEffect(() => {
     const map = mapRef.current;
     setDraftHost(null);
-    draftPopupRef.current?.remove();
-    draftPopupRef.current = null;
     draftMarkerRef.current?.remove();
     draftMarkerRef.current = null;
     if (!map || !draftCoords) return;
@@ -434,33 +520,50 @@ export default function MapCanvas({
     host.addEventListener('wheel', event => event.stopPropagation(), { passive: true });
     host.addEventListener('touchmove', event => event.stopPropagation(), { passive: true });
     const isMobile = window.matchMedia('(max-width: 700px)').matches;
+    const container = map.getContainer();
     if (isMobile) {
       host.className = 'capsule-draft-mobile';
-      map.getContainer().append(host);
+      container.append(host);
       const point = map.project([draftCoords.lng, draftCoords.lat]);
-      const targetY = Math.max(135, map.getContainer().clientHeight * 0.23);
-      // Keep the tentative pin visible *above* the mobile sheet.
+      const targetY = Math.max(135, container.clientHeight * 0.23);
+      // Keep the tentative pin above the mobile sheet. No temporary location is saved until submission.
       if (point.y > targetY) map.panBy([0, point.y - targetY], { duration: 350 });
     } else {
-      const projected = map.project([draftCoords.lng, draftCoords.lat]);
-      const width = map.getContainer().clientWidth;
-      const side = projected.x < width / 2 ? 'left' : 'right';
-      const available = side === 'left' ? width - projected.x : projected.x;
-      const maxWidth = Math.min(420, Math.max(240, Math.floor(available - 28)));
-      host.style.width = `${maxWidth - 4}px`;
-      draftPopupRef.current = new maplibregl.Popup({
-        closeButton: false,
-        closeOnClick: false,
-        anchor: side,
-        offset: side === 'left' ? [22, -14] : [-22, -14],
-        maxWidth: `${maxWidth}px`,
-        className: 'capsule-draft-popup',
-      }).setLngLat([draftCoords.lng, draftCoords.lat]).setDOMContent(host).addTo(map);
+      // A fixed-height, map-relative portal avoids MapLibre's vertically centered side popup
+      // (which used to disappear past the viewport edge for pins near the top).
+      host.className = 'capsule-draft-desktop';
+      container.append(host);
     }
+
+    const positionDesktopEditor = () => {
+      if (isMobile) return;
+      const { clientWidth: width, clientHeight: height } = container;
+      const point = map.project([draftCoords.lng, draftCoords.lat]);
+      const leftSpace = point.x - 28;
+      const rightSpace = width - point.x - 28;
+      const side = rightSpace >= leftSpace ? 'left' : 'right'; // popup attachment side
+      const freeSpace = Math.max(leftSpace, rightSpace);
+      const popupWidth = Math.max(220, Math.min(420, freeSpace - 14, width - 24));
+      const popupHeight = Math.min(700, height - 24);
+      const desiredLeft = side === 'left' ? point.x + 28 : point.x - popupWidth - 28;
+      const left = Math.max(12, Math.min(desiredLeft, width - popupWidth - 12));
+      const idealTop = point.y - popupHeight / 2;
+      const top = Math.max(12, Math.min(idealTop, height - popupHeight - 12));
+      host.style.width = `${popupWidth}px`;
+      host.style.height = `${popupHeight}px`;
+      host.style.left = `${left}px`;
+      host.style.top = `${top}px`;
+      host.dataset.side = side;
+      // The connector follows the true pin position even when the editor is edge-clamped.
+      host.style.setProperty('--connector-y', `${Math.max(14, Math.min(popupHeight - 14, point.y - top))}px`);
+    };
+    positionDesktopEditor();
+    map.on('move', positionDesktopEditor);
+    map.on('resize', positionDesktopEditor);
     setDraftHost(host);
     return () => {
-      draftPopupRef.current?.remove();
-      draftPopupRef.current = null;
+      map.off('move', positionDesktopEditor);
+      map.off('resize', positionDesktopEditor);
       draftMarkerRef.current?.remove();
       draftMarkerRef.current = null;
       host.remove();

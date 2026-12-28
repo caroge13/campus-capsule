@@ -77,7 +77,7 @@ export function BackupDialog({ onClose, onRestored }: Props) {
 
         <section className="backup-section">
           <div className="backup-section__title"><h3>Make a backup</h3><span>1 ZIP, including photos</span></div>
-          <p>Download a portable file containing memories, custom places, visit dates, and original stored photo files.</p>
+          <p>Download a portable file containing memories, custom places, visit dates, and stored photos. Large archives are processed in chunks; the current safety limit is 2 GB, subject to your device and browser.</p>
           <button className="backup-main-button" onClick={() => void exportNow()} disabled={busy}><Download size={17} /> {exporting ? 'Preparing backup…' : 'Download backup ZIP'}</button>
         </section>
 
@@ -106,7 +106,7 @@ export function BackupDialog({ onClose, onRestored }: Props) {
 
         <div className="backup-storage-note">
           <HardDrive size={17} />
-          <div><strong>Local storage isn't a permanent backup.</strong><p>Browser cleanup or switching devices can remove your diary. Keep a ZIP outside this browser; cloud sync is planned for a later release.</p>
+          <div><strong>Local storage isn't a permanent backup.</strong><p>Browser cleanup or switching devices can remove your diary. Keep a ZIP outside this browser. For large diaries, try exporting and restoring a test copy before relying on it; mobile browsers may have tighter limits. Cloud sync is planned for a later release.</p>
             {persistent === 'granted' ? <span className="backup-persistence">✓ Browser storage protection enabled on this device (still not a backup).</span>
               : <button onClick={() => void askForPersistence()}>{persistent === 'denied' ? 'Storage protection unavailable · Try again' : persistent === 'unsupported' ? 'Storage protection is not supported here' : 'Request extra local storage protection'}</button>}
           </div>

@@ -1,12 +1,13 @@
 import { db } from './db';
 import { LANDMARKS } from './places';
+import { AFFILIATES } from './explorationCatalog';
 import { validPartialDate } from './visits';
 import type { Memory, MemoryPhoto, Place, PlaceVisit } from './types';
-import { createZip, parseZip, type ZipItem } from './zip';
+import { createZip, parseZip, MAX_BACKUP_BYTES, type ZipItem } from './zip';
 
 const BACKUP_KIND = 'campus-capsule-backup';
 const FORMAT_VERSION = 1;
-const MAX_FILE_BYTES = 250 * 1024 * 1024;
+const MAX_FILE_BYTES = MAX_BACKUP_BYTES;
 const MAX_TEXT_BYTES = 6 * 1024 * 1024;
 const MAX_RECORDS = 10000;
 const encoder = new TextEncoder();
@@ -21,6 +22,8 @@ type Manifest = {
   places: Place[];
   memories: Memory[];
   visits: PlaceVisit[];
+  /** M5.3 optional extension. M4 and M5.1 backups omit this field. */
+  explorePlaces?: Place[];
   photos: PhotoInfo[];
 };
 export type BackupPreview = {
@@ -82,8 +85,8 @@ function uniqueBy<T>(list: T[], key: (item: T) => string, description: string) {
 }
 
 export async function exportBackup(): Promise<{ filename: string; blob: Blob; counts: BackupPreview }> {
-  const [places, memories, visits, photos] = await db.transaction('r', db.customPlaces, db.memories, db.placeVisits, db.photos,
-    async () => Promise.all([db.customPlaces.toArray(), db.memories.toArray(), db.placeVisits.toArray(), db.photos.toArray()]));
+  const [places, memories, visits, photos, explorePlaces] = await db.transaction('r', db.customPlaces, db.memories, db.placeVisits, db.photos, db.explorePlaces,
+    async () => Promise.all([db.customPlaces.toArray(), db.memories.toArray(), db.placeVisits.toArray(), db.photos.toArray(), db.explorePlaces.toArray()]));
   const exportedAt = new Date().toISOString();
   const items: ZipItem[] = [];
   const photoInfos: PhotoInfo[] = [];
@@ -91,15 +94,15 @@ export async function exportBackup(): Promise<{ filename: string; blob: Blob; co
     const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(photo.data.type) ? photo.data.type : 'image/jpeg';
     const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
     const path = `photos/${photo.id}.${ext}`;
-    const bytes = new Uint8Array(await photo.data.arrayBuffer());
+    const data = photo.data;
     photoInfos.push({ id: photo.id, memoryId: photo.memoryId, name: photo.name, order: photo.order,
-      createdAt: photo.createdAt, path, mime, size: bytes.byteLength });
-    items.push({ name: path, bytes });
+      createdAt: photo.createdAt, path, mime, size: data.size });
+    items.push({ name: path, bytes: data });
   }
   const manifest: Manifest = { kind: BACKUP_KIND, formatVersion: FORMAT_VERSION, campus: 'western',
-    exportedAt, places, memories, visits, photos: photoInfos };
+    exportedAt, places, memories, visits, explorePlaces, photos: photoInfos };
   items.unshift({ name: 'manifest.json', bytes: encoder.encode(JSON.stringify(manifest, null, 2)) });
-  const blob = createZip(items);
+  const blob = await createZip(items);
   const filename = `campus-capsule-backup-${exportedAt.slice(0, 10)}.zip`;
   return { filename, blob, counts: {
     fileName: filename, exportedAt, memoryCount: memories.length, placeCount: places.length,
@@ -108,12 +111,12 @@ export async function exportBackup(): Promise<{ filename: string; blob: Blob; co
 }
 
 export async function inspectBackup(file: File): Promise<PreparedBackup> {
-  assert(file.size > 0 && file.size <= MAX_FILE_BYTES, 'choose a backup ZIP smaller than 250 MB');
-  const files = parseZip(await file.arrayBuffer());
+  assert(file.size > 0 && file.size <= MAX_FILE_BYTES, 'choose a backup ZIP smaller than 2 GB');
+  const files = await parseZip(file);
   const rawManifest = files.get('manifest.json');
-  assert(rawManifest && rawManifest.byteLength < MAX_TEXT_BYTES, 'manifest.json is missing or too large');
+  assert(rawManifest && rawManifest.size < MAX_TEXT_BYTES, 'manifest.json is missing or too large');
   let parsed: unknown;
-  try { parsed = JSON.parse(decoder.decode(rawManifest)); }
+  try { parsed = JSON.parse(decoder.decode(await rawManifest.arrayBuffer())); }
   catch { throw new Error('Cannot restore backup: manifest.json is not readable JSON.'); }
   assert(isObject(parsed) && parsed.kind === BACKUP_KIND && parsed.formatVersion === FORMAT_VERSION && parsed.campus === 'western',
     'this is not a supported Western Campus Capsule backup');
@@ -121,14 +124,16 @@ export async function inspectBackup(file: File): Promise<PreparedBackup> {
   assert(Array.isArray(parsed.places) && parsed.places.length <= MAX_RECORDS && parsed.places.every(validPlace), 'invalid custom places');
   assert(Array.isArray(parsed.memories) && parsed.memories.length <= MAX_RECORDS && parsed.memories.every(validMemory), 'invalid memories');
   assert(Array.isArray(parsed.visits) && parsed.visits.length <= MAX_RECORDS && parsed.visits.every(validVisit), 'invalid visit dates');
+  assert(parsed.explorePlaces === undefined || (Array.isArray(parsed.explorePlaces) && parsed.explorePlaces.length <= MAX_RECORDS && parsed.explorePlaces.every((item: unknown) => validPlace(item) || (isObject(item) && item.kind === 'landmark' && typeof item.name === 'string' && typeof item.id === 'string' && typeof item.lat === 'number' && typeof item.lng === 'number'))), 'invalid places to explore');
   assert(Array.isArray(parsed.photos) && parsed.photos.length <= MAX_RECORDS && parsed.photos.every(validPhotoInfo), 'invalid photos');
   const manifest = parsed as Manifest;
   uniqueBy(manifest.places, item => item.id, 'place');
   uniqueBy(manifest.memories, item => item.id, 'memory');
   uniqueBy(manifest.visits, item => item.placeId, 'visit');
+  uniqueBy(manifest.explorePlaces ?? [], item => item.id, 'exploration place');
   uniqueBy(manifest.photos, item => item.id, 'photo');
   uniqueBy(manifest.photos, item => item.path, 'photo file');
-  const knownPlaces = new Set([...LANDMARKS.map(p => p.id), ...manifest.places.map(p => p.id)]);
+  const knownPlaces = new Set([...LANDMARKS.map(p => p.id), ...AFFILIATES.map(p => p.id), ...manifest.places.map(p => p.id)]);
   const memoryIds = new Set(manifest.memories.map(m => m.id));
   assert(manifest.memories.every(m => knownPlaces.has(m.placeId)), 'one or more memories reference missing places');
   assert(manifest.visits.every(v => knownPlaces.has(v.placeId)), 'one or more visit dates reference missing places');
@@ -136,15 +141,16 @@ export async function inspectBackup(file: File): Promise<PreparedBackup> {
   for (const info of manifest.photos) {
     assert(memoryIds.has(info.memoryId), 'a photo references a missing memory');
     const bytes = files.get(info.path);
-    assert(bytes && bytes.byteLength === info.size, `missing photo: ${info.path}`);
+    assert(bytes && bytes.size === info.size, `missing photo: ${info.path}`);
+    const signature = new Uint8Array(await bytes.slice(0, 12).arrayBuffer());
     const validSignature = info.mime === 'image/jpeg'
-      ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      ? signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff
       : info.mime === 'image/png'
-      ? bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
-      : bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+      ? signature[0] === 0x89 && signature[1] === 0x50 && signature[2] === 0x4e && signature[3] === 0x47
+      : signature[0] === 0x52 && signature[1] === 0x49 && signature[2] === 0x46 && signature[3] === 0x46;
     assert(validSignature, `unexpected image format: ${info.path}`);
     photos.push({ id: info.id, memoryId: info.memoryId, order: info.order, name: info.name,
-      createdAt: info.createdAt, data: new Blob([new Uint8Array(bytes)], { type: info.mime }) });
+      createdAt: info.createdAt, data: bytes.slice(0, bytes.size, info.mime) });
   }
   assert(files.size === photos.length + 1, 'ZIP contains files that are not part of the diary');
   return { manifest, photos, preview: {
@@ -157,19 +163,20 @@ export async function inspectBackup(file: File): Promise<PreparedBackup> {
 /** One IndexedDB transaction: quota errors roll the whole restore back. */
 export async function restoreBackup(backup: PreparedBackup, mode: ImportMode): Promise<ImportResult> {
   const { manifest, photos } = backup;
-  return db.transaction('rw', db.customPlaces, db.memories, db.photos, db.placeVisits, async () => {
+  return db.transaction('rw', db.customPlaces, db.memories, db.photos, db.placeVisits, db.explorePlaces, async () => {
     if (mode === 'replace') {
-      await Promise.all([db.customPlaces.clear(), db.memories.clear(), db.photos.clear(), db.placeVisits.clear()]);
+      await Promise.all([db.customPlaces.clear(), db.memories.clear(), db.photos.clear(), db.placeVisits.clear(), db.explorePlaces.clear()]);
       if (manifest.places.length) await db.customPlaces.bulkAdd(manifest.places);
       if (manifest.memories.length) await db.memories.bulkAdd(manifest.memories);
       if (photos.length) await db.photos.bulkAdd(photos);
       if (manifest.visits.length) await db.placeVisits.bulkAdd(manifest.visits);
+      if (manifest.explorePlaces?.length) await db.explorePlaces.bulkAdd(manifest.explorePlaces);
       return { memoriesAdded: manifest.memories.length, placesAdded: manifest.places.length,
         photosAdded: photos.length, visitsAdded: manifest.visits.length, memoriesSkipped: 0, replaced: true };
     }
-    const [currentPlaces, currentMemories, currentPhotos, currentVisits] = await Promise.all([
+    const [currentPlaces, currentMemories, currentPhotos, currentVisits, currentExplores] = await Promise.all([
       db.customPlaces.toCollection().primaryKeys(), db.memories.toCollection().primaryKeys(),
-      db.photos.toCollection().primaryKeys(), db.placeVisits.toCollection().primaryKeys(),
+      db.photos.toCollection().primaryKeys(), db.placeVisits.toCollection().primaryKeys(), db.explorePlaces.toCollection().primaryKeys(),
     ]);
     const filterMissing = <T>(list: T[], existing: (string | number)[], key: (item: T) => string) => {
       const ids = new Set(existing.map(String));
@@ -183,10 +190,12 @@ export async function restoreBackup(backup: PreparedBackup, mode: ImportMode): P
     const photosToAdd = filterMissing(photos, currentPhotos, item => item.id)
       .filter(photo => newlyImportedMemoryIds.has(photo.memoryId));
     const visitsToAdd = filterMissing(manifest.visits, currentVisits, item => item.placeId);
+    const exploreToAdd = filterMissing(manifest.explorePlaces ?? [], currentExplores, item => item.id);
     if (placesToAdd.length) await db.customPlaces.bulkAdd(placesToAdd);
     if (memoriesToAdd.length) await db.memories.bulkAdd(memoriesToAdd);
     if (photosToAdd.length) await db.photos.bulkAdd(photosToAdd);
     if (visitsToAdd.length) await db.placeVisits.bulkAdd(visitsToAdd);
+    if (exploreToAdd.length) await db.explorePlaces.bulkAdd(exploreToAdd);
     return { memoriesAdded: memoriesToAdd.length, placesAdded: placesToAdd.length,
       photosAdded: photosToAdd.length, visitsAdded: visitsToAdd.length,
       memoriesSkipped: manifest.memories.length - memoriesToAdd.length, replaced: false };

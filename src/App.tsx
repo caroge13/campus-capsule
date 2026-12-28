@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import CapsuleReveal from './components/CapsuleReveal';
+import { AFFILIATES, PERMANENT_PLACES, fetchCampusCatalogue, dedupePlaces, isExploreEligible } from './lib/explorationCatalog';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
-  Plus, Search, Sparkles, Trash2, X, ImagePlus, Navigation2, LocateFixed, Footprints, ChevronDown, ChevronUp, RefreshCw, Archive,
+  Plus, Search, Sparkles, Trash2, X, ImagePlus, Navigation2, LocateFixed, Footprints, ChevronDown, ChevronUp, RefreshCw, Archive, BookmarkPlus, BookmarkCheck,
 } from 'lucide-react';
 import MapCanvas from './components/MapCanvas';
 import { BackupDialog } from './components/BackupDialog';
@@ -13,7 +15,7 @@ import { WESTERN } from './lib/places';
 import { MemoryPhotos, PhotoLightbox, usePhotoUrls } from './components/MemoryPhotos';
 import { MAX_PHOTOS_PER_MEMORY, preparePhoto, type PreparedPhoto } from './lib/photos';
 import { db, memoriesFor, shortDate } from './lib/db';
-import { LANDMARKS } from './lib/places';
+import { categoryForPlace } from './lib/placeCategories';
 import type { Coordinates, MapMode, Memory, MemoryPhoto, Place, Tab } from './lib/types';
 
 type Editor = { placeId?: string; coords?: Coordinates; memory?: Memory; returnTab?: Tab };
@@ -36,17 +38,39 @@ export default function App() {
   const memories = useLiveQuery(() => db.memories.toArray(), [], []) ?? [];
   const photos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
   const visits = useLiveQuery(() => db.placeVisits.toArray(), [], []) ?? [];
+  const wishPlaces = useLiveQuery(() => db.explorePlaces.toArray(), [], []) ?? [];
+  const [catalogPlaces, setCatalogPlaces] = useState<Place[]>(PERMANENT_PLACES);
+  const [discoveredLabels, setDiscoveredLabels] = useState<Place[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<'loading'|'ready'|'offline'>('loading');
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchCampusCatalogue(controller.signal).then(items => { setCatalogPlaces(items); setCatalogStatus('ready'); })
+      .catch(() => { if (!controller.signal.aborted) setCatalogStatus('offline'); });
+    return () => controller.abort();
+  }, []);
   const visitsByPlace = useMemo(() => new Map(visits.map(item => [item.placeId, item])), [visits]);
   // A map label exists in React immediately when selected, but is only
   // written to IndexedDB if someone actually saves a memory there.
-  const places = useMemo(() => {
-    const saved = [...LANDMARKS, ...customPlaces];
-    return activeLabelPlace && !saved.some(p => p.id === activeLabelPlace.id)
-      ? [...saved, activeLabelPlace] : saved;
-  }, [customPlaces, activeLabelPlace]);
+  const places = useMemo(() => dedupePlaces([
+    ...PERMANENT_PLACES, ...customPlaces, ...wishPlaces, ...catalogPlaces, ...discoveredLabels,
+    ...(activeLabelPlace ? [activeLabelPlace] : []),
+  ]), [customPlaces, wishPlaces, catalogPlaces, discoveredLabels, activeLabelPlace]);
   const placeLookup = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const visitedIds = useMemo(() => new Set(memories.map((memory) => memory.placeId)), [memories]);
-  const visitedLandmarks = LANDMARKS.filter((p) => visitedIds.has(p.id)).length;
+  const suggestedPlaces = useMemo(() => dedupePlaces([...PERMANENT_PLACES, ...catalogPlaces, ...discoveredLabels])
+    .filter(isExploreEligible).sort((a,b)=>a.name.localeCompare(b.name)), [catalogPlaces, discoveredLabels]);
+  const visitedLandmarks = suggestedPlaces.filter(p => visitedIds.has(p.id)).length;
+  const wishIds = useMemo(() => new Set(wishPlaces.map(p => p.id)), [wishPlaces]);
+  const unvisitedLandmarks = useMemo(() => dedupePlaces([
+    ...wishPlaces.filter(p=>!visitedIds.has(p.id)),
+    ...suggestedPlaces.filter(p=>!visitedIds.has(p.id)),
+  ]), [wishPlaces, suggestedPlaces, visitedIds]);
+  const [addingExploreOnMap, setAddingExploreOnMap] = useState(false);
+  const [pendingExploreName, setPendingExploreName] = useState('');
+  const [newExploreCoords, setNewExploreCoords] = useState<Coordinates|null>(null);
+  const [exploreNameDraft, setExploreNameDraft] = useState('');
+  const [capsuleVisit, setCapsuleVisit] = useState(0);
+
 
   const [tab, setTab] = useState<Tab>('map');
   const [mapMode, setMapMode] = useState<MapMode>('memories');
@@ -67,7 +91,6 @@ export default function App() {
   const [routeRequestVersion, setRouteRequestVersion] = useState(0);
   const [routeError, setRouteError] = useState('');
   const routeTarget = routeTargetId ? places.find(place => place.id === routeTargetId) : undefined;
-  const unvisitedLandmarks = LANDMARKS.filter(place => !visitedIds.has(place.id));
 
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -76,8 +99,41 @@ export default function App() {
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 2600); return () => window.clearTimeout(timer); }, [toast]);
 
   const matchedPlaces = query.trim()
-    ? places.filter((place) => place.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
+    ? places.filter(place => place.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
     : [];
+  const addToExplore = async (place: Place) => {
+    try {
+      await db.transaction('rw', db.explorePlaces, db.customPlaces, async () => {
+        if (wishIds.has(place.id)) { await db.explorePlaces.delete(place.id); return; }
+        if (place.kind !== 'landmark' && !customPlaces.some(saved => saved.id === place.id)) await db.customPlaces.put(place);
+        await db.explorePlaces.put(place);
+      });
+      setToast(wishIds.has(place.id) ? 'Removed from Places to Go' : 'Saved to Places to Go ♡');
+    } catch { setToast('Could not update your list.'); }
+  };
+  const beginNewExplore = (name: string) => {
+    setPendingExploreName(name.trim());
+    setQuery(''); setSelectedPlaceId(null); setEditor(null);
+    setAddingExploreOnMap(true); setMapMode('explore');
+    setToast('Tap the map to choose a location.');
+  };
+  const proposeExplorePoint = (coords: Coordinates) => {
+    setAddingExploreOnMap(false); setNewExploreCoords(coords); setExploreNameDraft(pendingExploreName);
+  };
+  const saveExplorePoint = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newExploreCoords || !exploreNameDraft.trim()) return;
+    const place: Place = { id: crypto.randomUUID(), name: exploreNameDraft.trim(), ...newExploreCoords,
+      kind: 'custom', category:'Campus spot' };
+    try {
+      await db.transaction('rw', db.customPlaces, db.explorePlaces, async () => {
+        await db.customPlaces.put(place); await db.explorePlaces.put(place);
+      });
+      setNewExploreCoords(null); setPendingExploreName(''); setExploreNameDraft('');
+      setToast('New spot added to Places to Go ♡');
+      setFocusTarget({lng:place.lng, lat:place.lat});
+    } catch { setToast('Could not save this place.'); }
+  };
   const sortedMemories = useMemo(() => [...memories].sort((a, b) =>
     (b.eventDate || b.createdAt).localeCompare(a.eventDate || a.createdAt)), [memories]);
 
@@ -215,13 +271,14 @@ export default function App() {
     setActiveLabelPlace(null);
     setEditor(null);
     closeRoute();
-    setTab('capsule');
+    setTab('capsule'); setCapsuleVisit(v=>v+1);
     setToast(result.replaced
       ? `Diary restored: ${result.memoriesAdded} memories ♡`
       : `Added ${result.memoriesAdded} memories, ${result.photosAdded} photos ♡`);
   };
 
   const openCapsule = () => {
+    if (tab !== 'capsule') setCapsuleVisit(v=>v+1);
     closeRoute();
     setTab('capsule');
     setInspectedPlaceId(null);
@@ -246,15 +303,15 @@ export default function App() {
             id: crypto.randomUUID(),
             name: value.placeName?.trim() || 'A little spot on campus',
             kind: 'custom',
+            category: 'Campus spot',
             ...editor.coords,
           };
           await db.customPlaces.add(newPlace);
           savedPlaceId = newPlace.id;
         }
         if (!savedPlaceId) throw new Error('Choose a place first.');
-        if (activeLabelPlace?.id === savedPlaceId && activeLabelPlace.kind === 'secondary') {
-          await db.customPlaces.put(activeLabelPlace);
-        }
+        const activeSecondary = places.find(p=>p.id===savedPlaceId && p.kind==='secondary');
+        if (activeSecondary) await db.customPlaces.put(activeSecondary);
         await db.memories.put({
           id: memoryId,
           placeId: savedPlaceId,
@@ -307,7 +364,9 @@ export default function App() {
   const deleteEmptyCustomPlace = async (place: Place) => {
     if (place.kind !== 'custom' || memoryCount(place.id, memories) !== 0) return;
     if (!window.confirm('Remove this empty custom pin?')) return;
-    await db.customPlaces.delete(place.id);
+    await db.transaction('rw', db.customPlaces, db.explorePlaces, async () => {
+      await db.customPlaces.delete(place.id); await db.explorePlaces.delete(place.id);
+    });
     setInspectedPlaceId(null);
     setSelectedPlaceId(null);
   };
@@ -342,6 +401,12 @@ export default function App() {
             onAdd={beginAdd}
             onProposePin={beginNewPin}
             onDirections={beginDirections}
+            onExploreToggle={(id) => { const place = placeLookup.get(id); if (place) void addToExplore(place); }}
+            exploreIds={wishIds}
+            onDiscoverLabels={(items) => setDiscoveredLabels(prior => { const merged = dedupePlaces([...prior,...items]).slice(0,300); return merged.length === prior.length ? prior : merged; })}
+            onExplorePoint={proposeExplorePoint}
+            choosingExplorePoint={addingExploreOnMap}
+            forcedLabels={AFFILIATES}
             route={routeResult}
             routeStart={routeStart}
             routeTarget={routeTarget}
@@ -354,9 +419,9 @@ export default function App() {
             <div className="brand-line">
               <div>
                 <div className="brand">campus capsule<span className="brand-spark">✳</span></div>
-                <div className="brand-subtitle">Western University · Your little corner of the world</div>
+                <div className="brand-subtitle">Western University · Memory map</div>
               </div>
-              <span className="brand-blob" aria-hidden="true">✦</span>
+              <span className="brand-blob" aria-hidden="true"><BookHeart size={19} strokeWidth={1.8} /></span>
             </div>
             <div className="search-wrap">
               <Search size={18} strokeWidth={2.4} aria-hidden="true" />
@@ -372,10 +437,13 @@ export default function App() {
                   {matchedPlaces.length ? matchedPlaces.map((place) => (
                     <button key={place.id} onClick={() => { selectPlace(place.id); setFocusTarget({ lng: place.lng, lat: place.lat }); setQuery(''); }}>
                       <MapPin size={16} />
-                      <span>{place.name}<small>{place.kind === 'custom' ? 'Your place' : place.kind === 'secondary' ? 'Campus location' : place.category}</small></span>
+                      <span>{place.name}<small>{place.kind === 'custom' ? 'Your place' : categoryForPlace(place)}</small></span>
                       <ArrowRight size={15} />
                     </button>
                   )) : <div className="no-results">No matching places yet.</div>}
+                  <button className="explore-add-search" onClick={() => beginNewExplore(query)}>
+                    <BookmarkPlus size={17}/> Add {query.trim().slice(0,38)} to Places to Go…
+                  </button>
                 </div>
               )}
             </div>
@@ -385,7 +453,7 @@ export default function App() {
                 aria-pressed={mapMode === 'explore'}
                 onClick={() => { setMapMode((current) => current === 'explore' ? 'memories' : 'explore'); setShowExploreList(true); }}
               ><Compass size={15} /> Explore campus</button>
-              {mapMode === 'explore' && <span className="explore-count">{visitedLandmarks}/{LANDMARKS.length} explored</span>}
+              {mapMode === 'explore' && <span className="explore-count">{visitedLandmarks}/{suggestedPlaces.length} explored</span>}
             </div>
             {mapMode === 'explore' && <section className="explore-discovery" aria-label="Campus places to explore">
               <button className="explore-discovery__toggle" aria-expanded={showExploreList} onClick={() => setShowExploreList(value => !value)}>
@@ -393,7 +461,16 @@ export default function App() {
                 {showExploreList ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
               {showExploreList && <div className="explore-discovery__list">
-                {unvisitedLandmarks.length ? unvisitedLandmarks.map(place => <button key={place.id} onClick={() => explorePlace(place)}><span>{place.name}</span><ArrowRight size={15} /></button>) : <p>You've explored every featured place! More memories await. ✳</p>}
+                {catalogStatus==='loading' && <p>Finding more named campus places…</p>}
+                {catalogStatus==='offline' && <p>Showing saved and built-in places. More may appear as you browse the map.</p>}
+                {unvisitedLandmarks.length ? unvisitedLandmarks.map(place => <div className="explore-row" key={place.id}>
+                  <button className="explore-row__place" onClick={() => explorePlace(place)}>
+                    <span>{wishIds.has(place.id) ? '♡ ' : ''}{place.name}</span><ArrowRight size={15} />
+                  </button>
+                  <button className="explore-row__save" aria-label={wishIds.has(place.id) ? `Remove ${place.name} from my Places to Go` : `Save ${place.name} to my Places to Go`} onClick={() => void addToExplore(place)}>
+                    {wishIds.has(place.id) ? <BookmarkCheck size={16}/> : <BookmarkPlus size={16}/>}
+                  </button>
+                </div>) : <p>You've discovered them all! Add your own places above. ✳</p>}
               </div>}
             </section>}
           </header>
@@ -425,6 +502,12 @@ export default function App() {
           </section>}
 
           {choosingStart && <div className="route-pick-banner" role="status">Tap the map to choose where your walk starts.</div>}
+          {addingExploreOnMap && <div className="route-pick-banner" role="status">Tap a location for {pendingExploreName || 'your new place'}. <button onClick={()=>setAddingExploreOnMap(false)}>Cancel</button></div>}
+          {newExploreCoords && <div className="cc-explore-name-layer"><form className="cc-explore-name-dialog" onSubmit={e=>void saveExplorePoint(e)}>
+            <h2>Add to Places to Go</h2><p>Give this spot a name. No memory required.</p>
+            <input aria-label="Place name" required maxLength={85} autoFocus value={exploreNameDraft} onChange={e=>setExploreNameDraft(e.target.value)} />
+            <div><button type="button" onClick={()=>setNewExploreCoords(null)}>Cancel</button><button className="button-primary" type="submit">Save place</button></div>
+          </form></div>}
 
           {placing && (
             <div className="placing-banner" role="status">
@@ -433,7 +516,7 @@ export default function App() {
             </div>
           )}
 
-          <div className={`map-bottom-controls${routeTarget ? ' map-bottom-controls--hidden' : ''}`}>
+          <div className={`map-bottom-controls${routeTarget || selectedPlaceId || editor || addingExploreOnMap || newExploreCoords ? ' map-bottom-controls--hidden' : ''}`}>
             {memories.length === 0 && !placing && <p className="hello-note">Every place has a story. <span>Start with yours.</span></p>}
             <button className={`primary-add ${placing ? 'primary-add--cancel' : ''}`} onClick={() => { setPlacing((value) => !value); setSelectedPlaceId(null); }}>
               {placing ? <X size={18} /> : <Plus size={18} />}
@@ -444,11 +527,11 @@ export default function App() {
         </div>
 
         <section className={`capsule-screen ${tab === 'capsule' ? 'capsule-screen--visible' : ''}`} aria-label="My Time Capsule" aria-hidden={tab !== 'capsule'}>
-          <div className="capsule-content">
+          {tab === 'capsule' && <CapsuleReveal key={capsuleVisit}><div className="capsule-content">
             <div className="capsule-header">
-              <span className="capsule-eyebrow"><Sparkles size={15} /> A little collection of moments</span>
+              <span className="capsule-eyebrow"><Sparkles size={15} /> MEMORIES FROM WESTERN</span>
               <h1>My Time <em>Capsule.</em></h1>
-              <p>Your university years, saved one memory at a time.</p>
+              <p>The places, faces, and days worth keeping.</p>
               <div className="capsule-stats">
                 <span><strong>{memories.length}</strong> {memories.length === 1 ? 'memory' : 'memories'} saved</span>
                 <span className="stat-divider" />
@@ -483,8 +566,8 @@ export default function App() {
                 <button className="button-primary" onClick={openMap}>Make your first memory <ArrowRight size={17} /></button>
               </div>
             )}
-            <p className="capsule-footer">Made for the years you'll always carry with you. ✳</p>
-          </div>
+            <p className="capsule-footer">Every place has a story.</p>
+          </div></CapsuleReveal>}
         </section>
       </main>
 
@@ -499,7 +582,7 @@ export default function App() {
             <div className="sheet-handle" />
             <header className="place-sheet__header">
               <button className="sheet-close" aria-label="Close place details" onClick={() => setInspectedPlaceId(null)}><X size={19} /></button>
-              <div className="sheet-kicker"><MapPin size={15} /> {inspected.kind === 'custom' ? 'Your special spot' : inspected.kind === 'secondary' ? 'Campus location' : inspected.category}</div>
+              <div className="sheet-kicker"><MapPin size={15} /> {inspected.kind === 'custom' ? 'Your special spot' : categoryForPlace(inspected)}</div>
               <h2>{inspected.name}</h2>
               <p className="sheet-summary">{memoryCount(inspected.id, memories)} {memoryCount(inspected.id, memories) === 1 ? 'memory' : 'memories'} here</p>
             </header>
@@ -524,6 +607,10 @@ export default function App() {
             <footer className="place-sheet__footer">
               <button className="button-primary sheet-add" onClick={() => beginAdd(inspected.id)}><Plus size={17} /> Add a memory</button>
               <button className="sheet-directions" onClick={() => beginDirections(inspected.id)}><Navigation2 size={16} /> Walking directions</button>
+              <button className="sheet-directions" onClick={() => void addToExplore(inspected)}>
+                {wishIds.has(inspected.id) ? <BookmarkCheck size={16}/> : <BookmarkPlus size={16}/>}
+                {wishIds.has(inspected.id) ? 'Remove from Places to Go' : 'Add to Places to Go'}
+              </button>
               {inspected.kind === 'custom' && memoryCount(inspected.id, memories) === 0 && (
                 <button className="text-link" onClick={() => void deleteEmptyCustomPlace(inspected)}>Remove empty custom pin</button>
               )}
@@ -609,9 +696,11 @@ function MemoryEditor({ editor, place, savedPhotos, onClose, onSave, error }: {
   }
   const form = (
       <form className={`editor-card${isNewCustom ? ' editor-card--anchored' : ''}`} role="dialog" aria-modal={!isNewCustom} aria-label="Memory editor" onSubmit={submit}>
-        <div className="editor-heading"><span className="form-eyebrow"><Sparkles size={15} /> Keep this little moment</span><button type="button" onClick={onClose} aria-label="Close editor"><X size={20} /></button></div>
+        <header className="editor-fixed-heading"><div className="editor-heading"><span className="form-eyebrow"><Sparkles size={15} /> Keep this little moment</span><button type="button" onClick={onClose} aria-label="Close editor"><X size={20} /></button></div>
         <h2>{editor.memory ? 'Edit your memory' : 'A memory happened here?'}</h2>
         <p className="form-subtitle">A couple words or a whole story. It's yours to tell.</p>
+        </header>
+        <div className="editor-scroll-content">
         {isNewCustom ? <label className="form-field">Name this spot <span>Optional</span><input autoFocus maxLength={65} value={placeName} onChange={(event) => setPlaceName(event.target.value)} placeholder="e.g. That bench outside UCC" /></label> : <div className="editor-place"><MapPin size={16} /> {place?.name}</div>}
         <label className="form-field form-field--memory">The memory <span>Required</span><textarea autoFocus={!isNewCustom} rows={5} value={text} onChange={(event) => setText(event.target.value)} placeholder="I remember when..." required maxLength={15000} /></label>
         <div className="editor-photo-section">
@@ -653,7 +742,8 @@ function MemoryEditor({ editor, place, savedPhotos, onClose, onSave, error }: {
         </div>
         <p className="form-hint">A year is enough. You can always add more details later.</p>
         {error && <div className="form-error" role="alert">{error}</div>}
-        <div className="editor-buttons"><button type="button" className="button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back</button><button type="submit" className="button-primary" disabled={!text.trim() || saving || processing}><Check size={17} /> {saving ? 'Saving…' : editor.memory ? 'Save changes' : 'Save memory'}</button></div>
+        </div>
+        <footer className="editor-buttons"><button type="button" className="button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back</button><button type="submit" className="button-primary" disabled={!text.trim() || saving || processing}><Check size={17} /> {saving ? 'Saving…' : editor.memory ? 'Save changes' : 'Save memory'}</button></footer>
       </form>
   );
   return isNewCustom ? form : (
