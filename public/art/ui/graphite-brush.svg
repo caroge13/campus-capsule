@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+<defs>
+ <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#59686f"/><stop offset="0.4" stop-color="#46565c"/><stop offset="1" stop-color="#39484e"/></linearGradient>
+ <pattern id="p" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 0V12" stroke="#ffffff" stroke-opacity=".055" stroke-width="1"/><path d="M6 0V12" stroke="#000000" stroke-opacity=".05" stroke-width="1"/></pattern>
+ <filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.55" numOctaves="2" seed="11"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 0.055"/></feComponentTransfer></filter>
+</defs>
+<rect width="300" height="300" fill="url(#g)"/>
+<rect width="300" height="300" fill="url(#p)" opacity=".9"/>
+<rect width="300" height="300" filter="url(#n)" opacity=".7"/>
+</svg>

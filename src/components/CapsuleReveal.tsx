@@ -1,116 +1,91 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookHeart, ArrowDown } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 
 /**
- * M5.5: One shared piece of material is both the rolled capsule skin and the
- * magnetic memory board. The painted outer face retracts into a rolled top lip
- * while the backing expands downward; memory content belongs to that same DOM
- * surface, rather than appearing as a replacement page.
- *
- * No WebGL, external animation files, or new dependencies required.
+ * M5.6B — The roll and the scrapbook are mechanically one object.
+ * The magnetic board is permanently mounted immediately UNDER the top roll:
+ * no separate "replacement page" appears when the cylinder disappears.
+ * The two engraved lids detach first, then the physical graphite sheet
+ * unfurls below the thinning coral roll. All art comes from original SVGs.
  */
 type Phase = 'closed' | 'unlatching' | 'unfurling' | 'open';
-const FULL_MOTION = { unlatch: 140, unfurl: 610, open: 1900 } as const;
-const QUICK_MOTION = { unlatch: 25, unfurl: 75, open: 430 } as const;
-const SESSION_KEY = 'campus-capsule.capsule-opening-this-session.v1';
 type OpeningMode = 'full' | 'quick' | 'none';
+const FULL = { unlatch: 170, unfurl: 460, open: 1480 } as const;
+const QUICK = { unlatch: 80, unfurl: 260, open: 760 } as const;
+const SESSION_KEY = 'campus-capsule.capsule-opening-this-session.v1';
 
-function initialOpeningMode(): OpeningMode {
-  if (shouldReduceMotion()) return 'none';
-  try {
-    return sessionStorage.getItem(SESSION_KEY) === 'seen' ? 'quick' : 'full';
-  } catch { return 'full'; }
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
-
-function shouldReduceMotion() {
-  return typeof window !== 'undefined'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function initialMode(): OpeningMode {
+  if (prefersReducedMotion()) return 'none';
+  try { return sessionStorage.getItem(SESSION_KEY) === 'seen' ? 'quick' : 'full'; }
+  catch { return 'full'; }
 }
-
 export default function CapsuleReveal({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<OpeningMode>(initialOpeningMode);
-  const [replayKey, setReplayKey] = useState(0);
-  const [phase, setPhase] = useState<Phase>(() => shouldReduceMotion() ? 'open' : 'closed');
+  const [mode, setMode] = useState<OpeningMode>(initialMode);
+  const [phase, setPhase] = useState<Phase>(() => prefersReducedMotion() ? 'open' : 'closed');
+  const [take, setTake] = useState(0);
+  const [instant, setInstant] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
-  const root = useRef<HTMLDivElement>(null);
-  const clearTimers = useCallback(() => {
-    timers.current.forEach(window.clearTimeout);
-    timers.current = [];
-  }, []);
-
-  const finish = useCallback(() => {
-    clearTimers();
-    setPhase('open');
-  }, [clearTimers]);
+  const clear = useCallback(() => { timers.current.forEach(window.clearTimeout); timers.current = []; }, []);
 
   useEffect(() => {
-    if (mode !== 'full') return;
-    try { sessionStorage.setItem(SESSION_KEY, 'seen'); }
-    catch { /* Optional, session-only preference. */ }
+    if (mode === 'full') {
+      try { sessionStorage.setItem(SESSION_KEY, 'seen'); } catch { /* best effort */ }
+    }
   }, [mode]);
-
   useEffect(() => {
-    // Re-entering the tab should reveal the actual capsule, not an off-screen
-    // animation at the previous scrapbook scroll position.
-    const scroller = root.current?.closest('.capsule-screen');
-    if (scroller) scroller.scrollTop = 0;
+    rootRef.current?.closest('.capsule-screen')?.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
-
   useEffect(() => {
-    if (mode === 'none' || shouldReduceMotion()) { setPhase('open'); return; }
+    clear();
+    if (mode === 'none' || prefersReducedMotion()) { setPhase('open'); return; }
     setPhase('closed');
-    const times = mode === 'quick' ? QUICK_MOTION : FULL_MOTION;
+    const at = mode === 'full' ? FULL : QUICK;
     timers.current = [
-      window.setTimeout(() => setPhase('unlatching'), times.unlatch),
-      window.setTimeout(() => setPhase('unfurling'), times.unfurl),
-      window.setTimeout(() => setPhase('open'), times.open),
+      window.setTimeout(() => setPhase('unlatching'), at.unlatch),
+      window.setTimeout(() => setPhase('unfurling'), at.unfurl),
+      window.setTimeout(() => setPhase('open'), at.open),
     ];
-    return clearTimers;
-  }, [clearTimers, mode, replayKey]);
+    return clear;
+  }, [clear, mode, take]);
 
-  const replay = () => {
-    const scroller = root.current?.closest('.capsule-screen');
-    if (scroller) scroller.scrollTop = 0;
-    clearTimers();
+  function replay() {
+    clear();
+    rootRef.current?.closest('.capsule-screen')?.scrollTo({ top: 0, behavior: 'instant' });
+    // Reset the physical object without rewinding through the open animation.
+    setInstant(true);
+    setPhase('closed');
     setMode('full');
-    setReplayKey(value => value + 1);
-  };
-
-  return (
-    <div ref={root} className={`cc-magnetic cc-magnetic--${phase}${mode === 'quick' ? ' cc-magnetic--quick' : ''}`}>
-      <div className="cc-magnetic__scene">
-        {/* A single element expands from the barrel into the memory board. */}
-        <div className="cc-magnetic__sheet">
-          <div className="cc-magnetic__metal-grain" aria-hidden="true" />
-          <div className="cc-magnetic__painted" aria-hidden="true">
-            <div className="cc-magnetic__rim cc-magnetic__rim--left" />
-            <div className="cc-magnetic__rim cc-magnetic__rim--right" />
-            {/* Minimal enamel surface; decorative engravings removed for M5.6A. */}
-            <div className="cc-magnetic__brand">
-              <span className="cc-magnetic__brand-icon"><BookHeart size={29} strokeWidth={1.65} /></span>
-              <span className="cc-magnetic__brand-type">Campus Capsule</span>
-              <small>WESTERN · THE YEARS WE KEPT</small>
-            </div>
-            <span className="cc-magnetic__curl-line" />
-          </div>
-          <div className="cc-magnetic__lid cc-magnetic__lid--left" aria-hidden="true"><span className="cc-magnetic__lid-center" /><span className="cc-magnetic__lid-glint" /></div>
-          <div className="cc-magnetic__lid cc-magnetic__lid--right" aria-hidden="true"><span className="cc-magnetic__lid-center" /><span className="cc-magnetic__lid-glint" /></div>
-          <div className="cc-magnetic__rivet cc-magnetic__rivet--tl" aria-hidden="true" />
-          <div className="cc-magnetic__rivet cc-magnetic__rivet--tr" aria-hidden="true" />
-          <div className="cc-magnetic__rivet cc-magnetic__rivet--bl" aria-hidden="true" />
-          <div className="cc-magnetic__rivet cc-magnetic__rivet--br" aria-hidden="true" />
-          <div className="cc-magnetic__inner" aria-hidden={phase !== 'open'} inert={phase !== 'open'}>
-            <div className="cc-magnetic__contents">{children}</div>
+    setTake(v => v + 1);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => setInstant(false)));
+  }
+  const open = phase === 'open';
+  return <div ref={rootRef} className={`cc-b cc-b--${phase}${mode === 'quick' ? ' cc-b--quick' : ''}${instant ? ' cc-b--instant' : ''}`}>
+    <div className="cc-b__stage">
+      <div className="cc-b__prelude" aria-hidden="true"><span>PERSONAL ARCHIVE · WESTERN UNIVERSITY</span><i>✳</i><span>SEALED WITH THE GOOD STUFF</span></div>
+      <div className="cc-b__object">
+        <div className="cc-b__roller" aria-hidden="true">
+          <img className="cc-b__barrel" src="/art/real/roller-photo.png" alt="" draggable={false} />
+          <img className="cc-b__rolled-lip" src="/art/real/roller-lip-photo.png" alt="" draggable={false} />
+          <img className="cc-b__cap cc-b__cap--left" src="/art/brass-cap.svg" alt="" draggable={false} />
+          <img className="cc-b__cap cc-b__cap--right" src="/art/brass-cap.svg" alt="" draggable={false} />
+        </div>
+        <div className="cc-b__unroll">
+          <div className="cc-b__board">
+            <div className="cc-b__trim" aria-hidden="true" />
+            <div className="cc-b__rivet cc-b__rivet--tl" aria-hidden="true" />
+            <div className="cc-b__rivet cc-b__rivet--tr" aria-hidden="true" />
+            <div className="cc-b__rivet cc-b__rivet--bl" aria-hidden="true" />
+            <div className="cc-b__rivet cc-b__rivet--br" aria-hidden="true" />
+            <div className="cc-b__contents" aria-hidden={!open} inert={!open}>{children}</div>
+            <div className="cc-b__tail" aria-hidden="true" />
           </div>
         </div>
       </div>
-      {phase === 'open' && mode !== 'none' && <button className="cc-magnetic__replay" type="button" onClick={replay} aria-label="Replay capsule opening">Replay opening ↺</button>}
-      {phase !== 'open' && (
-        <div className="cc-magnetic__opening-actions">
-          <span aria-hidden="true" className="cc-magnetic__opening-note"><ArrowDown size={15} /> opening your memories</span>
-          <button type="button" className="cc-magnetic__skip" onClick={finish}>Skip animation</button>
-        </div>
-      )}
     </div>
-  );
+    {open && mode !== 'none' && <button type="button" className="cc-b__replay" onClick={replay} aria-label="Replay time capsule opening"><RotateCcw size={14} /> Replay opening</button>}
+  </div>;
 }

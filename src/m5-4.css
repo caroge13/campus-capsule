@@ -11,10 +11,10 @@
 .cc-wishlist-panel>p{font-size:11px;color:var(--cc-muted);margin:3px 0 12px;line-height:1.45}
 .cc-wishlist-list{overflow-y:auto;overscroll-behavior:contain;min-height:0}
 .cc-wishlist-row{display:flex;align-items:center;border-top:1px solid #ede6dd;gap:4px;min-width:0}
-.cc-wishlist-row>button:first-child{flex:1;min-width:0;border:0;background:none;display:flex;align-items:center;gap:9px;color:var(--cc-ink);font-size:12px;font-weight:650;text-align:left;padding:11px 3px}
-.cc-wishlist-row>button:first-child svg:first-child{color:#365ccb;flex:none}
-.cc-wishlist-row>button:first-child span{flex:1;min-width:0;overflow-wrap:break-word}
-.cc-wishlist-row>button:first-child:hover,.cc-wishlist-remove:hover{background:#f4f6ff}
+.cc-wishlist-row .cc-wishlist-open{flex:1;min-width:0;border:0;background:none;display:flex;align-items:center;gap:9px;color:var(--cc-ink);font-size:12px;font-weight:650;text-align:left;padding:11px 3px}
+.cc-wishlist-row .cc-wishlist-open svg:first-child{color:#365ccb;flex:none}
+.cc-wishlist-row .cc-wishlist-open span{flex:1;min-width:0;overflow-wrap:break-word}
+.cc-wishlist-row .cc-wishlist-open:hover,.cc-wishlist-remove:hover{background:#f4f6ff}
 .cc-wishlist-empty{padding:14px 5px;color:var(--cc-muted);font-size:12px;line-height:1.5}
 /* M5.3.1 row hotfix: never let the star button consume the whole row. */
 .explore-discovery__list .explore-row__save{flex:0 0 36px!important;width:36px!important;max-width:36px!important;padding:0!important}

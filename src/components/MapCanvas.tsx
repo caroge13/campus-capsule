@@ -15,6 +15,7 @@ type Props = {
   photos: MemoryPhoto[];
   mode: MapMode;
   selectedPlaceId: string | null;
+  transientLabelPlaceId?: string;
   placing: boolean;
   draftCoords?: Coordinates;
   draftEditor?: ReactNode;
@@ -81,7 +82,7 @@ function featureCenter(feature: ReturnType<MapLibreMap['queryRenderedFeatures']>
 const excludedLabelLayer = /road|highway|motorway|tunnel|bridge|housenumber|country|province|state|continent|boundary|waterway|water_name|street|transportation_name/i;
 
 export default function MapCanvas({
-  places, memories, photos, mode, selectedPlaceId, placing,
+  places, memories, photos, mode, selectedPlaceId, transientLabelPlaceId, placing,
   draftCoords, draftEditor, onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin,
   onDirections, onExploreToggle, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId, starFeedback, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
 }: Props) {
@@ -206,8 +207,11 @@ export default function MapCanvas({
         const location = featureCenter(feature, {lng:0,lat:0});
         if (!location.lng || !location.lat || !campusZone(location.lat,location.lng)) continue;
         const candidate: Place = {id:stableLabelId(name,location),name:name.trim(),...location,kind:'secondary',category:classifyLocation(name,feature.properties)};
-        if (!isExploreEligible({name:candidate.name,category:candidate.category,tags:feature.properties})) continue;
-        const id = normalize(name);
+        // Cataloguing *only* Explore-eligible places made ordinary named spots
+        // seem to acquire a marker only when clicked. Discovery and Explore
+        // eligibility are separate concepts; include valid named tile POIs,
+        // then let the close-zoom marker declutterer handle their visibility.
+        const id = stableLabelId(candidate.name, candidate);
         if (labelSeen.has(id)) continue;
         labelSeen.add(id); additions.push(candidate);
       }
@@ -294,11 +298,17 @@ export default function MapCanvas({
       // Always show personally meaningful pins. Important bundled secondary
       // names have their own reliable pins regardless of Overpass/tile labels.
       const hasMemory = memories.some(memory => memory.placeId === place.id);
-      const personallyRelevant = hasMemory || visitedIds.has(place.id) || exploreIds.has(place.id) || selectedPlaceId === place.id;
+      const personallyRelevant = hasMemory || visitedIds.has(place.id) || exploreIds.has(place.id);
       const canonicalName = place.name.trim().toLowerCase();
+      // A basemap label may be opened before it is part of our catalogue.
+      // Its selection must never create a previously absent "surprise" pin.
+      // Once explicitly saved as a custom/wishlist/visited place it can pin.
+      if (place.id === transientLabelPlaceId && !personallyRelevant && place.kind !== 'custom') return;
       const reliableName = RELIABLE_PIN_NAMES.has(canonicalName);
       const featuredName = FEATURED_PIN_NAMES.has(canonicalName);
-      if (place.kind === 'secondary' && !featuredPinIds.has(place.id) && !featuredName && !alwaysPinIds.has(place.id) && !reliableName && !personallyRelevant && !(mode === 'explore' && isExploreEligible(place))) return;
+      // Named secondary places in the loaded catalogue get ordinary pins at
+      // sufficiently close zooms; browsing is not a condition for rendering.
+      // Visibility and decluttering below decide which are displayed.
       // The Grad Club lives inside Middlesex College. Keep the building
       // searchable, but don't force a second, redundant default marker.
       if (canonicalName === 'middlesex college' && !personallyRelevant) return;
@@ -399,7 +409,6 @@ export default function MapCanvas({
       const placed: Array<{x:number;y:number}> = [];
       const ordered = [...positions].sort((a,b) => {
         const priority = (point:typeof a) => {
-          if (point.item.place.id === selectedPlaceId) return 1000;
           if (mode === 'wishlist' && exploreIds.has(point.item.place.id)) return 500+point.item.priority;
           if (mode === 'explore' && !visitedIds.has(point.item.place.id) && isExploreEligible(point.item.place)) return 450+point.item.priority;
           return point.item.priority;
@@ -407,20 +416,19 @@ export default function MapCanvas({
         return priority(b)-priority(a);
       });
       ordered.forEach(({item,x,y,dx,dy}) => {
-        const selected = item.place.id === selectedPlaceId;
         const starred = exploreIds.has(item.place.id);
         const visited = visitedIds.has(item.place.id);
         const notable = featuredPinIds.has(item.place.id) || FEATURED_PIN_NAMES.has(item.place.name.toLowerCase()) || alwaysPinIds.has(item.place.id) || RELIABLE_PIN_NAMES.has(item.place.name.toLowerCase());
-        const personallyRelevant = starred || visited;
+        const personallyRelevant = starred || visited || item.place.kind === 'custom';
         const minZoom = personallyRelevant ? 0 : notable ? 14.0 : item.place.kind === 'landmark' ? 15.25 : 16.45;
         const shownX = x+dx, shownY=y+dy;
         const onscreen = shownX > -38 && shownY > -38 && shownX < width+38 && shownY < height+38;
         const collides = !detailed && placed.some(p => Math.hypot(p.x-shownX,p.y-shownY) < 38);
-        const show = onscreen && (zoom >= minZoom || selected) && (selected || !collides);
+        const show = onscreen && zoom >= minZoom && !collides;
         item.hitTarget.style.transform = detailed && (dx || dy) ? `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)` : '';
         item.anchor.style.visibility = show ? 'visible' : 'hidden';
         item.anchor.style.pointerEvents = show ? 'auto' : 'none';
-        item.anchor.style.zIndex = selected ? '10' : starred ? '5' : visited ? '4' : '';
+        item.anchor.style.zIndex = starred ? '5' : visited ? '4' : '';
         if (show) placed.push({x:shownX,y:shownY});
       });
     };
@@ -433,7 +441,7 @@ export default function MapCanvas({
       map.off('moveend',syncVisibility);
       map.off('resize',syncVisibility);
     };
-  }, [places, memories, mode, selectedPlaceId, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId]);
+  }, [places, memories, mode, transientLabelPlaceId, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId]);
 
   // Explicit affiliate names are rendered as labels rather than pins, even
   // when the selected tile style omits their text at this zoom level.

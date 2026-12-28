@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="132" viewBox="0 0 1200 132">
+<defs>
+  <linearGradient id="coral" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#7e312d"/>
+    <stop offset="0.16" stop-color="#e67e63"/>
+    <stop offset="0.31" stop-color="#ffc1a0"/>
+    <stop offset="0.5" stop-color="#f08365"/>
+    <stop offset="0.77" stop-color="#b65143"/>
+    <stop offset="1" stop-color="#4f2729"/>
+  </linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#815130"/>
+    <stop offset="0.22" stop-color="#ffe09a"/>
+    <stop offset="0.5" stop-color="#b47642"/>
+    <stop offset="0.78" stop-color="#f7dd98"/>
+    <stop offset="1" stop-color="#7b492f"/>
+  </linearGradient>
+  <filter id="shadow" x="-5%" y="-20%" width="110%" height="170%">
+    <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#191b1d" flood-opacity=".34"/>
+  </filter>
+</defs>
+<g filter="url(#shadow)">
+  <rect x="78" y="20" width="1044" height="78" rx="39" fill="url(#coral)" stroke="#9f4b3d" stroke-width="3"/>
+  <path d="M124 84C326 103 874 103 1076 84" fill="none" stroke="#6f3833" stroke-width="7" opacity=".55" stroke-linecap="round"/>
+  <path d="M124 88C326 106 874 106 1076 88" fill="none" stroke="#f1b48a" stroke-width="2" opacity=".75" stroke-linecap="round"/>
+  <path d="M142 100C370 124 830 124 1058 100" fill="none" stroke="#2a3238" stroke-width="8" stroke-linecap="round"/>
+  <path d="M142 103C370 124 830 124 1058 103" fill="none" stroke="#9b8e86" stroke-width="2" opacity=".75" stroke-linecap="round"/>
+  <path d="M154 31C314 16 890 16 1046 31" fill="none" stroke="#ffe6c1" stroke-opacity=".4" stroke-width="4" stroke-linecap="round"/>
+  <rect x="83" y="19" width="27" height="80" rx="7" fill="url(#gold)" stroke="#7f4c30" stroke-width="2"/>
+  <rect x="1090" y="19" width="27" height="80" rx="7" fill="url(#gold)" stroke="#7f4c30" stroke-width="2"/>
+</g>
+</svg>

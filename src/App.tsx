@@ -19,6 +19,7 @@ import { db, memoriesFor, shortDate } from './lib/db';
 import { categoryForPlace } from './lib/placeCategories';
 import type { Coordinates, MapMode, Memory, MemoryPhoto, Place, PlaceVisit, Tab } from './lib/types';
 import { reconcileVisitedWishlist } from './lib/wishlist';
+import { magnetForMemory } from './lib/magnets';
 import { TOUR_STEP_COUNT } from './components/GuidedTour';
 
 type Editor = { placeId?: string; coords?: Coordinates; memory?: Memory; returnTab?: Tab };
@@ -242,10 +243,14 @@ export default function App() {
     (b.eventDate || b.createdAt).localeCompare(a.eventDate || a.createdAt)), [memories]);
 
   const selectLabel = (place: Place) => {
-    if (place.kind === 'secondary') setActiveLabelPlace(place);
-    setSelectedPlaceId(place.id);
+    // Prefer the pre-loaded place record to a tile's temporary feature ID:
+    // opening a label must not mint a new pin or lose the existing memories.
+    const known = places.find(saved => sameCampusSpot(saved, place));
+    const target = known ?? place;
+    if (!known && place.kind === 'secondary') setActiveLabelPlace(place);
+    setSelectedPlaceId(target.id);
     if (placing) {
-      setEditor({ placeId: place.id });
+      setEditor({ placeId: target.id });
       setError(null);
     }
     setPlacing(false);
@@ -536,13 +541,14 @@ export default function App() {
     <div className="app-shell">
       <main className="viewport">
         {/* The map stays mounted while browsing the capsule so viewport and zoom are preserved. */}
-        <div className={`map-screen ${tab === 'map' ? 'map-screen--visible' : ''}`}>
+        <div className={`map-screen ${tab === 'map' ? 'map-screen--visible' : ''}`} aria-hidden={tab !== 'map'} inert={tab !== 'map'}>
           <MapCanvas
             places={places}
             memories={memories}
             photos={photos}
             mode={mapMode}
             selectedPlaceId={selectedPlaceId}
+            transientLabelPlaceId={activeLabelPlace?.id}
             placing={placing}
             draftCoords={editor?.coords}
             draftEditor={editor?.coords ? <MemoryEditor
@@ -638,8 +644,8 @@ export default function App() {
               <div className="cc-wishlist-list">
                 {activeWishes.length ? [...activeWishes].sort((a,b)=>a.name.localeCompare(b.name)).map(place =>
                   <div className="cc-wishlist-row" key={place.id}>
-                    <button className="cc-wishlist-open" onClick={() => { explorePlace(place); setWishlistPanelOpen(false); }}><span>{place.name}</span><ArrowRight size={14}/></button>
                     <button className="cc-wishlist-unstar" aria-label={`Unstar ${place.name} and remove from Places I Want to Visit`} onClick={() => void removeWishWithUndo(place)}><Star size={18} fill="currentColor"/></button>
+                    <button className="cc-wishlist-open" onClick={() => { explorePlace(place); setWishlistPanelOpen(false); }}><span>{place.name}</span><ArrowRight size={14}/></button>
                   </div>) : <div className="cc-wishlist-empty">No starred places yet. Tap the star on any place to save it here.</div>}
               </div>
             </section>}
@@ -736,8 +742,11 @@ export default function App() {
               <div className="memory-list">
                 {sortedMemories.map((memory) => {
                   const place = placeLookup.get(memory.placeId);
+                  const magnet = magnetForMemory(memory.id);
+                  const photoCount = photosFor(memory.id, photos).length;
                   return (
-                    <article className="memory-card" key={memory.id}>
+                    <article className={`memory-card cc-b-card cc-b-card--${photoCount ? photoCount === 1 ? 'single' : 'gallery' : 'note'}`} key={memory.id}>
+                      <img className="cc-b-card__magnet" src={magnet.url} alt="" title={magnet.description} aria-hidden="true" draggable={false} loading="lazy" />
                       <div className="memory-card__top">
                         <span className="memory-card__date">{memory.eventDate ? shortDate(memory.eventDate) : `Logged ${shortDate(memory.createdAt.slice(0, 10))}`}</span>
                       </div>
@@ -766,7 +775,7 @@ export default function App() {
 
       <nav className="cc-floating-nav" aria-label="Main navigation">
         <button className={tab === 'map' ? 'is-active' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={openMap}><MapPin size={20} fill={tab === 'map' ? 'currentColor' : 'none'} /><span>My Map</span></button>
-        <button className={tab === 'capsule' ? 'is-active' : ''} aria-current={tab === 'capsule' ? 'page' : undefined} onClick={openCapsule}><BookHeart size={20} /><span>Time Capsule</span>{memories.length > 0 && <span className="nav-count">{memories.length}</span>}</button>
+        <button className={tab === 'capsule' ? 'is-active' : ''} aria-current={tab === 'capsule' ? 'page' : undefined} onClick={openCapsule}><BookHeart size={20} /><span>Time Capsule</span></button>
       </nav>
 
       {inspected && (
@@ -866,11 +875,11 @@ function ExploreRow({ place, isStarred, onOpen, onStar }: {
   onStar: (place: Place) => Promise<void>;
 }) {
   return <div className="explore-row">
+    <button className="explore-row__save" aria-label={isStarred ? `Remove ${place.name} from Places I Want to Visit` : `Star ${place.name} for Places I Want to Visit`} aria-pressed={isStarred} onClick={() => void onStar(place)}>
+      <Star size={17} fill={isStarred ? 'currentColor' : 'none'}/>
+    </button>
     <button className="explore-row__place" onClick={() => onOpen(place)}>
       <span>{place.name}</span><ArrowRight size={15} />
-    </button>
-    <button className="explore-row__save" aria-label={isStarred ? `Remove ${place.name} from Places I Want to Visit` : `Star ${place.name} for Places I Want to Visit`} aria-pressed={isStarred} onClick={() => void onStar(place)}>
-      <Star size={16} fill={isStarred ? 'currentColor' : 'none'}/>
     </button>
   </div>;
 }

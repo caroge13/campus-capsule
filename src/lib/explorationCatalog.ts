@@ -22,6 +22,8 @@ export const ICONIC_EATERIES: Place[] = [
 export const RELIABLE_NAMED_PLACES: Place[] = [
   { id:'western-taylor-library', name:'Taylor Library', lat:43.01111, lng:-81.27361, kind:'secondary', category:'Library' },
   { id:'western-beryl-ivey-garden', name:'Beryl Ivey Garden', lat:43.00847, lng:-81.27359, kind:'secondary', category:'Campus spot' },
+  { id:'western-mcintosh', name:'McIntosh Art Gallery', lat:43.0096205, lng:-81.2733177, kind:'secondary', category:'Campus spot' },
+  { id:'western-janes-courtyard', name:"Jane’s Courtyard", lat:43.01083, lng:-81.27241, kind:'secondary', category:'Campus spot' },
 ];
 export const ALWAYS_PIN_NAMED_IDS = new Set(RELIABLE_NAMED_PLACES.map(place => place.id));
 export const CULTURAL_DESTINATIONS: Place[] = [

@@ -23,9 +23,11 @@ export function MemoryPhotos({ photos, mode = 'card', onOpen }: {
 }) {
   const urls = usePhotoUrls(photos);
   if (!photos.length) return null;
-  const visible = photos.slice(0, mode === 'card' ? 3 : 4);
+  const visible = photos.slice(0, mode === 'card' ? 4 : 4);
+  const countClass = `memory-photos--${Math.min(visible.length, 4)}`;
+  const collageClass = mode === 'card' ? (photos.length > 1 ? 'memory-photos--strip' : 'memory-photos--single') : '';
   return (
-    <div className={`memory-photos memory-photos--${mode} memory-photos--${Math.min(visible.length, 3)}`}>
+    <div className={`memory-photos memory-photos--${mode} ${countClass} ${collageClass}`.trim()}>
       {visible.map((photo, index) => (
         <button key={photo.id} className="photo-thumb" type="button" onClick={() => onOpen(photos, index)} aria-label={`Open photo ${index + 1} of ${photos.length}`}>
           {urls.get(photo.id) && <img alt={`Memory photo ${index + 1}`} src={urls.get(photo.id)} loading="lazy" />}

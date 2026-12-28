@@ -1,0 +1,215 @@
+/* Campus Capsule M5.6C.1 · actual raster photo assets, NOT a map UI rewrite.
+   This file intentionally contains only selectors scoped to .cc-b so the map
+   remains the approved M5.6B.2 appearance and all pin/map behavior remains intact. */
+
+.cc-b {
+  --real-ink:#23344b;
+  --real-paper:#eee2d0;
+  background:radial-gradient(ellipse at 50% 3%,#fff8e9 0%,#f7ebda 55%,#f0e1cf 100%);
+}
+.cc-b__stage {max-width:1050px;}
+.cc-b__object {width:min(938px,100%);}
+.cc-b__roller {
+  height:154px;
+  width:min(770px,93%);
+  filter:drop-shadow(0 13px 12px rgba(34,25,19,.33));
+}
+.cc-b__barrel,.cc-b__rolled-lip {object-fit:fill;}
+/* Caps are already photographed on the real roller; double caps looked fake. */
+.cc-b__cap {display:none!important;}
+.cc-b--unfurling .cc-b__roller,.cc-b--open .cc-b__roller {
+  width:calc(100% + 6px);
+  height:91px;
+  transform:translateY(0);
+}
+.cc-b__unroll {margin-top:-13px;}
+.cc-b__board {
+  background:#4d4b48 url('/art/real/photographic-metal.jpg') center top / 850px 850px repeat;
+  border:0;
+  border-radius:3px 3px 14px 14px;
+  box-shadow:0 25px 46px rgba(31,30,29,.28),inset 0 3px 10px rgba(0,0,0,.33),inset 0 0 0 1px rgba(236,216,187,.25);
+}
+.cc-b__board::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg,rgba(255,255,255,.08),transparent 14%,transparent 86%,rgba(0,0,0,.2)),
+    linear-gradient(180deg,rgba(255,255,255,.1),transparent 17%,transparent 80%,rgba(0,0,0,.14));
+  pointer-events:none;
+}
+.cc-b__trim {border:0;box-shadow:inset 0 0 0 1px rgba(255,239,216,.12);}
+.cc-b__rivet {
+  width:20px;height:20px;border:0;
+  background:url('/art/real/brass.png') center/contain no-repeat;
+  box-shadow:none;
+  filter:drop-shadow(0 3px 2px rgba(14,12,10,.5));
+}
+.cc-b__rivet--tl {top:19px;left:19px;}
+.cc-b__rivet--tr {top:19px;right:19px;}
+.cc-b__rivet--bl {bottom:17px;left:19px;}
+.cc-b__rivet--br {bottom:17px;right:19px;}
+.cc-b__tail {border-bottom:2px solid rgba(255,232,211,.22);}
+.cc-b__contents {padding:78px clamp(24px,5vw,66px) 60px;}
+
+/* The header is an actual photographically textured paper piece, not a flat UI card. */
+.cc-b .capsule-header {
+  width:min(695px,100%);
+  max-width:100%;
+  background:#f0e4d0 url('/art/real/photo-paper.jpg') center/550px auto repeat;
+  border:0;
+  border-radius:2px 9px 4px 6px;
+  box-shadow:0 3px 4px rgba(16,12,9,.22),0 16px 22px rgba(9,9,8,.21);
+  padding:30px clamp(21px,4.1vw,46px) 25px;
+  margin:0 auto 74px;
+  transform:rotate(-1deg);
+  color:var(--real-ink);
+}
+.cc-b .capsule-header::before,.cc-b .capsule-header::after {
+  content:'';position:absolute;
+  width:106px;height:32px;top:-14px;
+  background:url('/art/real/tape.png') center/contain no-repeat;
+  box-shadow:none;opacity:.98;
+}
+.cc-b .capsule-header::before{left:27px;transform:rotate(-8deg);}
+.cc-b .capsule-header::after{right:27px;transform:rotate(9deg);}
+.cc-b .capsule-header h1 {
+  font-size:clamp(36px,5vw,59px);
+  color:#183450;
+  letter-spacing:-1.65px;
+  text-shadow:0 1px rgba(255,255,255,.22);
+}
+.cc-b .capsule-header em{color:#bd5944;}
+.cc-b .capsule-header>p{font-size:13px;color:#655d54;}
+.cc-b .capsule-stats{color:#605952;border-top-color:rgba(120,95,70,.23);}
+.cc-b .capsule-stats strong{color:#20374c;}
+.cc-b .capsule-backup-entry{
+  border:1px solid #d5c2aa;
+  background:rgba(255,250,238,.75);
+  border-radius:18px;
+  box-shadow:0 4px 10px rgba(60,45,29,.11);
+  color:#45596f;
+}
+.cc-b .capsule-backup-entry:hover{background:#fff8ec;}
+
+/* Real paper remembers different sizes; no duplicate opaque gradients. */
+.cc-b .memory-list {gap:45px 31px;}
+.cc-b .memory-card,
+.cc-b .memory-card:nth-child(4n+2),
+.cc-b .memory-card:nth-child(4n+3),
+.cc-b .cc-b-card--note {
+  background:#eadfcf url('/art/real/photo-paper.jpg') center/480px auto repeat;
+  border:0;
+  border-radius:2px 6px 3px 5px;
+  box-shadow:0 4px 3px rgba(12,10,8,.2),0 18px 25px rgba(10,10,9,.19);
+  color:#26384a;
+}
+.cc-b .memory-card:nth-child(6n+1){--tilt:-1.2deg;}
+.cc-b .memory-card:nth-child(6n+2){--tilt:1.3deg;margin-top:22px;}
+.cc-b .memory-card:nth-child(6n+3){--tilt:.8deg;}
+.cc-b .memory-card:nth-child(6n+4){--tilt:-1.5deg;margin-top:18px;}
+.cc-b .memory-card:nth-child(6n+5){--tilt:1deg;}
+.cc-b .memory-card:nth-child(6n+6){--tilt:-.9deg;margin-top:18px;}
+.cc-b .memory-card:nth-child(n)::before {
+  content:'';display:block!important;
+  position:absolute;
+  top:-16px;left:auto;right:23px;
+  width:105px;height:34px;
+  background:url('/art/real/tape.png') center/contain no-repeat;
+  opacity:.96;
+  transform:rotate(6deg);
+  box-shadow:none;
+  pointer-events:none;
+  z-index:5;
+}
+.cc-b .memory-card:nth-child(3n+1)::before{left:17px;right:auto;transform:rotate(-7deg);}
+.cc-b .memory-card:nth-child(4n+2)::before {background-image:url('/art/real/gingham.png');}
+.cc-b .memory-card__date {
+  color:#705831;background:#eacf7d;
+  border-radius:2px;
+  box-shadow:0 1px 2px rgba(42,28,17,.1);
+}
+.cc-b .cc-b-card__magnet {
+  width:70px;height:70px;top:-37px;
+  left:calc(50% - 35px);
+  filter:drop-shadow(0 6px 3px rgba(15,12,11,.35));
+}
+.cc-b .memory-card:nth-child(3n+2) .cc-b-card__magnet {left:calc(78% - 35px);}
+.cc-b .memory-card:nth-child(5n+4) .cc-b-card__magnet {left:calc(26% - 35px);}
+.cc-b .cc-b-card--note .memory-card__text{color:#334052;}
+.cc-b .cc-b-card--note::after{display:none;}
+.cc-b .memory-card__text{color:#303d49;}
+.cc-b .memory-card__footer{border-top:1px dashed #cfc0ab;}
+.cc-b .memory-card__footer button {color:#3e5870;}
+
+/* The real paper/film elements are foreground image assets. Uploaded photos
+   remain live <img> elements beneath, so edits and lightboxes still work. */
+.cc-b .memory-photos--card.memory-photos--single {
+  height:clamp(220px,31vw,370px);
+  margin:13px auto 10px;
+  background:transparent;
+  border:0;
+  overflow:visible;
+  width:min(100%,330px);
+}
+.cc-b .memory-photos--card.memory-photos--single .photo-thumb {
+  position:relative;width:100%;height:100%;
+  padding:0;margin:0;
+  border:0!important;
+  box-shadow:0 9px 15px rgba(17,18,19,.17);
+  border-radius:0;
+  background:transparent;
+  overflow:visible;
+}
+.cc-b .memory-photos--card.memory-photos--single .photo-thumb img {
+  position:absolute;left:13.7%;top:12.1%;
+  width:72.6%;height:64.4%;object-fit:cover;
+  border:0;box-shadow:none;
+  filter:saturate(.94);
+}
+.cc-b .memory-photos--card.memory-photos--single .photo-thumb::after {
+  content:'';position:absolute;inset:0;
+  background:url('/art/real/polaroid.png') center/100% 100% no-repeat;
+  pointer-events:none;
+  opacity:1;
+}
+.cc-b .memory-photos--card.memory-photos--strip{
+  background:#24211f url('/art/real/film-background.jpg') center/100% 100% no-repeat;
+  border-radius:3px;
+  gap:7px;
+  padding:24px 18px;
+  box-shadow:0 9px 16px rgba(15,12,10,.23);
+}
+.cc-b .memory-photos--card.memory-photos--strip::before,
+.cc-b .memory-photos--card.memory-photos--strip::after{display:none;}
+.cc-b .memory-photos--card.memory-photos--strip .photo-thumb{
+  border:3px solid #eee0c9;
+  border-radius:1px;
+  background:#181817;
+  box-shadow:0 2px 3px rgba(0,0,0,.27);
+}
+.cc-b .capsule-empty{background:url('/art/real/photo-paper.jpg') center/450px auto repeat;}
+.cc-b .capsule-footer {color:#e1d6c6;}
+.cc-b .capsule-footer button{color:#efe5d8;}
+.cc-b__replay {background:#f3e6d2 url('/art/real/photo-paper.jpg') center/450px auto repeat;border-color:#cbb799;}
+
+@media(max-width:700px){
+  .cc-b__roller{height:104px;width:96%;}
+  .cc-b--unfurling .cc-b__roller,.cc-b--open .cc-b__roller{height:59px;width:calc(100% + 6px);}
+  .cc-b__unroll{margin-top:-11px;}
+  .cc-b__contents{padding:49px 13px 34px;}
+  .cc-b .capsule-header{transform:none;margin-bottom:53px;padding:28px 16px 20px;}
+  .cc-b .capsule-header h1{font-size:clamp(29px,7.5vw,38px);}
+  .cc-b .capsule-header::before,.cc-b .capsule-header::after{width:65px;height:23px;top:-11px;}
+  .cc-b .memory-card:nth-child(n){--tilt:0deg;margin-top:0;transform:none!important;padding:22px 13px 15px;}
+  .cc-b .memory-card:nth-child(n)::before{width:78px;height:28px;top:-12px;}
+  .cc-b .cc-b-card__magnet{width:54px;height:54px;top:-29px;left:calc(50% - 27px);}
+  .cc-b .memory-photos--card.memory-photos--single{height:clamp(200px,72vw,340px);}
+  .cc-b .memory-photos--card.memory-photos--strip{padding:18px 11px;gap:5px;}
+  .cc-b__rivet{width:13px;height:13px;}
+  .cc-b__rivet--tl{top:11px;left:10px;}.cc-b__rivet--tr{top:11px;right:10px;}
+  .cc-b__rivet--bl{bottom:11px;left:10px;}.cc-b__rivet--br{bottom:11px;right:10px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .cc-b__roller{height:59px;width:calc(100% + 6px);}
+  .cc-b__barrel{opacity:0;}.cc-b__rolled-lip{opacity:1;}
+}

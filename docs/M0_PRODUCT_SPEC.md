@@ -95,3 +95,19 @@ Tap **Explore** in map filter → highlights curated landmarks not yet visited �
 ## Collaboration process
 
 ChatGPT provides small scoped VS Code-ready milestone packages or precise patches, commands, tests, and trade-offs; user runs locally, shares screenshots/feedback, and we iterate before calling a milestone complete. No dependency on Cursor.
+
+
+## M1.2 refinements accepted (Dec 27, 2026)
+
+- On both predefined and custom pins, popups open to the **side** (prefer the side with more room), visually connected to but not covering the exact point.
+- Users may create custom pins by **desktop double-click**, **mobile long-press**, or the explicit Drop a Memory button.
+- An entry's optional remembered date supports year (`YYYY`), month (`YYYY-MM`), or exact day (`YYYY-MM-DD`) without requiring fabricated precision.
+- The homepage default is the **memory-led map**, no redundant "My Memories" map filter. **Explore campus** is a single toggle to emphasize unvisited landmarks. `x/16 explored` shows in this mode only, but a saved memory at any curated location counts in any mode.
+
+## M3A structural-UX addendum (Dec 27, 2026)
+
+- Record at any visible named campus POI/building label without requiring a feature-pin icon; select a named label to open the same place preview. The three place kinds are `landmark`, `secondary`, and `custom`.
+- Newly placed custom pins must show a temporary marker and **geographically attached editor** on desktop; on mobile use a compact bottom sheet preserving pin visibility. Double-click, long-press, and explicit placement all share the same flow.
+- A pin preview may contain multiple vertically scrolling memory summaries, newest **logged** first, with a label for the newest one. Full place viewer keeps its header and Add Memory action fixed while scrolling memories.
+- The Time Capsule browsing mode will use an animated capsule-to-**vertical** scrapbook scroll in M5; remove numbered memory cards immediately.
+- Revised milestones: **M3A** interaction foundations → **M3B** exploration, visits and walking routes → **M4** persistence/backups → **M5** signature capsule animation and visual polish → **M6** deploy/PWA.

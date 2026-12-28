@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+<defs>
+  <filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="4"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 0.05"/></feComponentTransfer></filter>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf7"/><stop offset="1" stop-color="#f7efdf"/></linearGradient>
+</defs>
+<rect width="240" height="240" fill="url(#g)"/>
+<rect width="240" height="240" filter="url(#n)" opacity=".6"/>
+<g opacity=".25" stroke="#d7c6af" stroke-width="1">
+  <path d="M0 44H240"/><path d="M0 118H240"/><path d="M0 188H240"/>
+</g>
+</svg>
