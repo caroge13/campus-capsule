@@ -27,7 +27,7 @@ export type MemoryPhoto = {
   createdAt: string;
 };
 
-export type MapMode = 'memories' | 'explore';
+export type MapMode = 'memories' | 'explore' | 'wishlist';
 export type Tab = 'map' | 'capsule';
 
 /** Visiting without writing a memory is a valid exploration check-in. */

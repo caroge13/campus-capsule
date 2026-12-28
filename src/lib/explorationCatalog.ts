@@ -14,12 +14,22 @@ export const ICONIC_EATERIES: Place[] = [
   { id: 'western-spoke', name: 'The Spoke', lat: 43.00876, lng: -81.27618, kind: 'secondary', category: 'Campus eatery' },
   { id: 'western-wave', name: 'The Wave', lat: 43.00887, lng: -81.27612, kind: 'secondary', category: 'Campus eatery' },
 ];
+/** Bundled named places remain pinnable even when the basemap or Overpass omits
+ * their labels. Coordinates are map references, not navigation entrances.
+ * Taylor Library sits at the northern end of Natural Sciences Centre;
+ * Beryl Ivey Garden is between University College and Lawson Hall.
+ */
+export const RELIABLE_NAMED_PLACES: Place[] = [
+  { id:'western-taylor-library', name:'Taylor Library', lat:43.01111, lng:-81.27361, kind:'secondary', category:'Library' },
+  { id:'western-beryl-ivey-garden', name:'Beryl Ivey Garden', lat:43.00847, lng:-81.27359, kind:'secondary', category:'Campus spot' },
+];
+export const ALWAYS_PIN_NAMED_IDS = new Set(RELIABLE_NAMED_PLACES.map(place => place.id));
 export const CULTURAL_DESTINATIONS: Place[] = [
   {id: 'western-cronyn', name: 'Cronyn Observatory', lat: 43.005583, lng: -81.275236, kind: 'secondary', category: 'Campus spot'},
 ];
 export const FEATURED_PIN_PLACES: Place[] = [...AFFILIATES, ...ICONIC_EATERIES, ...CULTURAL_DESTINATIONS];
 export const FEATURED_PIN_IDS = new Set(FEATURED_PIN_PLACES.map(place => place.id));
-export const PERMANENT_PLACES = [...LANDMARKS, ...FEATURED_PIN_PLACES];
+export const PERMANENT_PLACES = [...LANDMARKS, ...FEATURED_PIN_PLACES, ...RELIABLE_NAMED_PLACES];
 
 const excludedWords = /\b(fowler\s+kennedy|sports\s+medicine|parking|parkade|car\s+park|garage|bus\s+stop|bus\s+station|transit\s+stop|shuttle\s+stop|bus\s+terminal|road|street|avenue|drive|highway|lane)\b/i;
 const excludedCampusAffiliates = /\b(kings?|king’s|huron|brescia)\b/i;
@@ -29,6 +39,10 @@ const iconicEateries = /\b(grad(?:uate)?\s*club|lucy'?s|the\s+spoke|the\s+wave)\
 export function isExploreEligible(place: Pick<Place,'name'|'category'> & { tags?: Record<string,string> }): boolean {
   const name = place.name.trim();
   if (name.length < 3 || excludedWords.test(name)) return false;
+  // Middlesex College is a building containing The Grad Club, not a separate
+  // student destination to surface alongside it in discovery.
+  if (/^middlesex college$/i.test(name)) return false;
+  if (/^(?:the )?(?:allyn (?:&|and) betty )?taylor library$/i.test(name)) return true;
   if ([...AFFILIATES, ...ICONIC_EATERIES].some(p => simplified(p.name) === simplified(name))) return true;
   // Keep only the three named affiliate destinations, not their subsidiary buildings/residences.
   if (excludedCampusAffiliates.test(name)) return false;
@@ -50,7 +64,9 @@ export function distance(a: Coordinates, b: Coordinates) {
 export function dedupePlaces(items: Place[]): Place[] {
   const result: Place[] = [];
   for (const item of items) {
-    if (!result.some(p => p.id === item.id || (simplified(p.name) === simplified(item.name) && distance(p,item) < 160))) result.push(item);
+    // Never merge two distinct user-dropped custom pins simply because they
+    // were given the same default name on the same path or courtyard.
+    if (!result.some(p => p.id === item.id || (p.kind !== 'custom' && item.kind !== 'custom' && simplified(p.name) === simplified(item.name) && distance(p,item) < 160))) result.push(item);
   }
   return result;
 }

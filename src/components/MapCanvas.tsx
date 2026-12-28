@@ -7,7 +7,7 @@ import { WESTERN } from '../lib/places';
 import { classifyLocation, categoryForPlace } from '../lib/placeCategories';
 import { memoriesLoggedAt, shortDate } from '../lib/db';
 import { choosePreviewSize, layoutPreview } from '../lib/popupGeometry';
-import { isExploreEligible, campusZone } from '../lib/explorationCatalog';
+import { isExploreEligible, campusZone, FEATURED_PIN_PLACES, RELIABLE_NAMED_PLACES } from '../lib/explorationCatalog';
 
 type Props = {
   places: Place[];
@@ -28,7 +28,9 @@ type Props = {
   onExploreToggle: (id: string) => void;
   exploreIds: Set<string>;
   featuredPinIds: Set<string>;
+  alwaysPinIds: Set<string>;
   visitedIds: Set<string>;
+  recentlyVisitedId: string | null;
   starFeedback: {id:string;added:boolean}|null;
   onDiscoverLabels: (places: Place[]) => void;
   choosingExplorePoint: boolean;
@@ -45,6 +47,8 @@ type Props = {
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const MAX_LABEL_DISTANCE_METERS = 110;
+const FEATURED_PIN_NAMES = new Set(FEATURED_PIN_PLACES.map(place => place.name.toLowerCase()));
+const RELIABLE_PIN_NAMES = new Set(RELIABLE_NAMED_PLACES.map(place => place.name.toLowerCase()));
 
 function distanceMeters(a: Coordinates, b: Coordinates) {
   const dy = (a.lat - b.lat) * 111_195;
@@ -79,7 +83,7 @@ const excludedLabelLayer = /road|highway|motorway|tunnel|bridge|housenumber|coun
 export default function MapCanvas({
   places, memories, photos, mode, selectedPlaceId, placing,
   draftCoords, draftEditor, onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin,
-  onDirections, onExploreToggle, exploreIds, featuredPinIds, visitedIds, starFeedback, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
+  onDirections, onExploreToggle, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId, starFeedback, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -285,15 +289,23 @@ export default function MapCanvas({
     markerRefs.current = [];
     markerElementRefs.current.clear();
 
-    const markerData: Array<{ place:Place; marker:Marker; anchor:HTMLDivElement; priority:number }> = [];
+    const markerData: Array<{ place:Place; anchor:HTMLDivElement; hitTarget:HTMLButtonElement; priority:number }> = [];
     places.forEach(place => {
-      // Ordinary named locations stay clickable as underlying map text.
-      // Featured destinations and personally starred places get real pins.
-      if (place.kind === 'secondary' && !featuredPinIds.has(place.id) && !exploreIds.has(place.id)) return;
+      // Always show personally meaningful pins. Important bundled secondary
+      // names have their own reliable pins regardless of Overpass/tile labels.
+      const hasMemory = memories.some(memory => memory.placeId === place.id);
+      const personallyRelevant = hasMemory || visitedIds.has(place.id) || exploreIds.has(place.id) || selectedPlaceId === place.id;
+      const canonicalName = place.name.trim().toLowerCase();
+      const reliableName = RELIABLE_PIN_NAMES.has(canonicalName);
+      const featuredName = FEATURED_PIN_NAMES.has(canonicalName);
+      if (place.kind === 'secondary' && !featuredPinIds.has(place.id) && !featuredName && !alwaysPinIds.has(place.id) && !reliableName && !personallyRelevant && !(mode === 'explore' && isExploreEligible(place))) return;
+      // The Grad Club lives inside Middlesex College. Keep the building
+      // searchable, but don't force a second, redundant default marker.
+      if (canonicalName === 'middlesex college' && !personallyRelevant) return;
       const count = memories.filter(memory => memory.placeId === place.id).length;
       const visited = visitedIds.has(place.id);
       const starred = !visited && exploreIds.has(place.id);
-      const featured = featuredPinIds.has(place.id);
+      const featured = featuredPinIds.has(place.id) || featuredName;
       const anchor = document.createElement('div');
       anchor.className = 'capsule-marker-anchor';
       const hitTarget = document.createElement('button');
@@ -305,15 +317,18 @@ export default function MapCanvas({
       visual.className = [
         'capsule-pin',
         visited ? 'capsule-pin--memory' : starred ? 'capsule-pin--starred' : 'capsule-pin--landmark',
+        visited && place.id === recentlyVisitedId ? 'capsule-pin--just-visited' : '',
         place.kind === 'custom' ? 'capsule-pin--custom' : '',
         featured ? 'capsule-pin--featured' : '',
         mode === 'explore' && !visited && place.kind === 'landmark' && !starred ? 'capsule-pin--explore' : '',
         mode === 'memories' && !visited && !starred && !featured ? 'capsule-pin--quiet' : '',
         mode === 'explore' && visited && !starred ? 'capsule-pin--quiet-in-explore' : '',
+        ((mode === 'wishlist' && !starred) ||
+          (mode === 'explore' && (visited || starred || !isExploreEligible(place)))) && place.id !== selectedPlaceId
+          ? 'capsule-pin--deemphasized' : '',
       ].filter(Boolean).join(' ');
       visual.innerHTML = visited ? '<span aria-hidden="true">✓</span>' : starred ? '<span aria-hidden="true">★</span>'
         : featured ? '<span aria-hidden="true" class="pin-dot"></span>'
-        : place.kind === 'custom' ? '<span aria-hidden="true">✦</span>'
         : '<span aria-hidden="true" class="pin-dot"></span>';
       hitTarget.addEventListener('click', event => {
         event.stopPropagation();
@@ -331,32 +346,82 @@ export default function MapCanvas({
       const marker = new maplibregl.Marker({ element: anchor, anchor: 'bottom' })
         .setLngLat([place.lng, place.lat]).addTo(map);
       markerRefs.current.push(marker);
-      markerData.push({place,marker,anchor,priority: starred ? 100 : visited ? 90 : featured ? 80 : place.kind === 'landmark' ? 50 : 15});
+      const priority = starred ? 110 : visited ? 100 : featured ? 85 : alwaysPinIds.has(place.id) || reliableName ? 78 : place.kind === 'landmark' ? 55 : 30;
+      markerData.push({place,anchor,hitTarget,priority});
     });
 
-    // The visible pins are filtered rather than deleted. On a wide zoom,
-    // stars/memory pins survive while low-priority recommendations fade out.
-    // On the detailed zoom, nearby pins are allowed as there is enough room.
+    // A map-wide collision rule used to hide distinct locations, then render
+    // a numeric badge and chooser. Zooming in should reveal real, individual
+    // pins instead. Only the *inner* hit target is ever shifted: the anchor
+    // and its MapLibre-controlled position/transform remain untouched.
     const syncVisibility = () => {
       const zoom = map.getZoom();
-      const width = map.getContainer().clientWidth, height = map.getContainer().clientHeight;
-      const placed: Array<{x:number,y:number}> = [];
-      const ordered = [...markerData].sort((a,b) =>
-        (a.place.id === selectedPlaceId ? 200 : a.priority) - (b.place.id === selectedPlaceId ? 200 : b.priority));
-      ordered.reverse().forEach(item => {
+      const detailed = zoom >= 17.15;
+      const width = map.getContainer().clientWidth;
+      const height = map.getContainer().clientHeight;
+      const positions = markerData.map(item => {
+        const point = map.project([item.place.lng, item.place.lat]);
+        return {item, x:point.x, y:point.y, dx:0, dy:0};
+      });
+
+      // At detailed zoom, 'spiderfy' truly coincident/very-close positions.
+      // All individual buttons remain independently clickable.
+      if (detailed) {
+        const visited = new Set<number>();
+        for (let index=0; index<positions.length; index++) {
+          if (visited.has(index)) continue;
+          const group = [index]; visited.add(index);
+          for (let cursor=0; cursor<group.length; cursor++) {
+            const base = positions[group[cursor]];
+            for (let next=0; next<positions.length; next++) {
+              if (visited.has(next)) continue;
+              if (Math.hypot(positions[next].x-base.x,positions[next].y-base.y) < 31) {
+                group.push(next); visited.add(next);
+              }
+            }
+          }
+          if (group.length < 2) continue;
+          // Cap the radial distance to avoid misleading geographic offsets.
+          group.sort((a,b) => positions[a].item.place.id.localeCompare(positions[b].item.place.id));
+          const cx = group.reduce((sum,i)=>sum+positions[i].x,0)/group.length;
+          const cy = group.reduce((sum,i)=>sum+positions[i].y,0)/group.length;
+          const radius = Math.min(33, 18+group.length*3);
+          group.forEach((i,j) => {
+            const angle = -Math.PI/2 + j*Math.PI*2/group.length;
+            const targetX = cx+Math.cos(angle)*radius;
+            const targetY = cy+Math.sin(angle)*radius;
+            positions[i].dx = targetX-positions[i].x;
+            positions[i].dy = targetY-positions[i].y;
+          });
+        }
+      }
+
+      const placed: Array<{x:number;y:number}> = [];
+      const ordered = [...positions].sort((a,b) => {
+        const priority = (point:typeof a) => {
+          if (point.item.place.id === selectedPlaceId) return 1000;
+          if (mode === 'wishlist' && exploreIds.has(point.item.place.id)) return 500+point.item.priority;
+          if (mode === 'explore' && !visitedIds.has(point.item.place.id) && isExploreEligible(point.item.place)) return 450+point.item.priority;
+          return point.item.priority;
+        };
+        return priority(b)-priority(a);
+      });
+      ordered.forEach(({item,x,y,dx,dy}) => {
         const selected = item.place.id === selectedPlaceId;
-        const pinned = exploreIds.has(item.place.id) || visitedIds.has(item.place.id);
-        const notable = featuredPinIds.has(item.place.id);
-        const minZoom = pinned ? 0 : notable ? 14.0 : item.place.kind === 'landmark' ? 15.25 : 16.8;
-        const point = map.project([item.place.lng,item.place.lat]);
-        const onscreen = point.x > -35 && point.y > -35 && point.x < width+35 && point.y < height+35;
-        // Suppress only overlapping lesser-priority pins. Stronger priorities
-        // always win, and all remain reachable in search or by zooming in.
-        const collision = placed.some(p => Math.hypot(p.x-point.x,p.y-point.y) < (zoom >= 17.2 ? 23 : 37));
-        const show = onscreen && (zoom >= minZoom || selected) && (selected || !collision);
+        const starred = exploreIds.has(item.place.id);
+        const visited = visitedIds.has(item.place.id);
+        const notable = featuredPinIds.has(item.place.id) || FEATURED_PIN_NAMES.has(item.place.name.toLowerCase()) || alwaysPinIds.has(item.place.id) || RELIABLE_PIN_NAMES.has(item.place.name.toLowerCase());
+        const personallyRelevant = starred || visited;
+        const minZoom = personallyRelevant ? 0 : notable ? 14.0 : item.place.kind === 'landmark' ? 15.25 : 16.45;
+        const shownX = x+dx, shownY=y+dy;
+        const onscreen = shownX > -38 && shownY > -38 && shownX < width+38 && shownY < height+38;
+        const collides = !detailed && placed.some(p => Math.hypot(p.x-shownX,p.y-shownY) < 38);
+        const show = onscreen && (zoom >= minZoom || selected) && (selected || !collides);
+        item.hitTarget.style.transform = detailed && (dx || dy) ? `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)` : '';
         item.anchor.style.visibility = show ? 'visible' : 'hidden';
         item.anchor.style.pointerEvents = show ? 'auto' : 'none';
-        if (show) placed.push({x:point.x,y:point.y});
+        item.anchor.style.zIndex = selected ? '10' : starred ? '5' : visited ? '4' : '';
+        if (show) placed.push({x:shownX,y:shownY});
       });
     };
     syncVisibility();
@@ -368,7 +433,7 @@ export default function MapCanvas({
       map.off('moveend',syncVisibility);
       map.off('resize',syncVisibility);
     };
-  }, [places, memories, mode, selectedPlaceId, exploreIds, featuredPinIds, visitedIds]);
+  }, [places, memories, mode, selectedPlaceId, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId]);
 
   // Explicit affiliate names are rendered as labels rather than pins, even
   // when the selected tile style omits their text at this zoom level.
@@ -422,13 +487,22 @@ export default function MapCanvas({
     title.textContent = place.name;
     const titleRow = document.createElement('div');
     titleRow.className = 'cc-popup-title-row';
-    const star = document.createElement('button');
-    star.type='button'; star.className='cc-star-title';
-    star.setAttribute('aria-label', exploreIds.has(place.id) ? 'Remove from Places I Want to Visit' : 'Add to Places I Want to Visit');
-    star.setAttribute('aria-pressed', String(exploreIds.has(place.id)));
-    star.textContent = exploreIds.has(place.id) ? '★' : '☆';
-    star.addEventListener('click', () => handlersRef.current.onExploreToggle(place.id));
-    titleRow.append(title, star);
+    titleRow.append(title);
+    if (visitedIds.has(place.id)) {
+      const checked = document.createElement('span');
+      checked.className = 'cc-title-visited';
+      checked.textContent = '✓';
+      checked.setAttribute('aria-label', 'Visited');
+      titleRow.append(checked);
+    } else {
+      const star = document.createElement('button');
+      star.type='button'; star.className='cc-star-title';
+      star.setAttribute('aria-label', exploreIds.has(place.id) ? 'Remove from Places I Want to Visit' : 'Add to Places I Want to Visit');
+      star.setAttribute('aria-pressed', String(exploreIds.has(place.id)));
+      star.textContent = exploreIds.has(place.id) ? '★' : '☆';
+      star.addEventListener('click', () => handlersRef.current.onExploreToggle(place.id));
+      titleRow.append(star);
+    }
     header.append(eyebrow, titleRow);
     if (starFeedback?.id === place.id) {
       const feedback = document.createElement('small');

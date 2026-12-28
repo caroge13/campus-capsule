@@ -1,0 +1,139 @@
+/* Campus Capsule M5.6A.2 · map/navigation refinement.
+   MapLibre must control .capsule-marker-anchor position and transform. All
+   presentation effects target its INNER .capsule-pin or .capsule-pin-hit. */
+
+/* The two destinations have a floating dock, not a permanent opaque footer. */
+.app-shell .viewport { inset:0; }
+.cc-floating-nav {
+  position:fixed; z-index:9;
+  left:clamp(12px,2vw,25px);bottom:calc(15px + env(safe-area-inset-bottom,0px));
+  padding:5px; display:flex;align-items:center;gap:3px;
+  background:#fffefaed;border:1px solid #d9dfe7;border-radius:17px;
+  box-shadow:0 8px 31px #17273f2f;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+}
+.cc-floating-nav>button {
+  border:0;border-radius:12px;background:transparent;color:#687991;
+  min-height:43px;padding:9px 12px;display:flex;align-items:center;
+  gap:7px;font-size:12px;font-weight:800;white-space:nowrap;
+  transition:background 140ms,color 140ms;
+}
+.cc-floating-nav>button.is-active {background:#f9e8dd;color:#ac4835;}
+.cc-floating-nav>button:focus-visible{outline-offset:2px}
+.cc-floating-nav>button svg {flex:none;width:18px;height:18px;}
+.cc-floating-nav .nav-count{display:inline-flex;align-items:center;justify-content:center;
+  background:#fff5e8;border:1px solid #ebcfb7;color:#926043;font-size:10px;min-width:20px;min-height:20px;}
+.map-bottom-controls {bottom:calc(20px + env(safe-area-inset-bottom,0px));left:auto;right:22px;transform:none;align-items:flex-end;z-index:7;}
+.map-bottom-controls .hello-note{display:none;}
+.map-bottom-controls .primary-add{box-shadow:0 5px 20px #a54d3866;}
+.map-bottom-controls .long-press-tip{font-size:10px;}
+/* Make room for the floating navigation, not the original full-width bar. */
+.capsule-screen {padding-bottom:58px;}
+.capsule-screen .cc-magnetic{padding-bottom:94px;}
+.cc-floating-info{z-index:11;}
+.maplibregl-ctrl-bottom-right {bottom:90px!important;}
+.cc-map-attribution{bottom:6px;right:8px;}
+
+/* Explore Campus and Want to Visit are independent, exclusive modes. Both
+   panels scroll their LIST, not the map or the panel heading. */
+.map-tools{flex-wrap:wrap;gap:8px;}
+.explore-discovery,.cc-wishlist-panel{
+  width:min(368px,100%);max-height:min(56dvh,500px)!important;
+  overflow:hidden;display:flex;flex-direction:column;min-height:0;
+}
+.explore-discovery__toggle,.cc-wishlist-heading,.cc-wishlist-panel>p{flex:0 0 auto;}
+.explore-discovery__list{max-height:none!important;overflow-y:auto;min-height:0;flex:1 1 auto;scrollbar-gutter:stable;}
+.cc-wishlist-list{min-height:0;overflow-y:auto;flex:1 1 auto;scrollbar-gutter:stable;}
+.cc-wishlist-panel{margin-top:10px;}
+.cc-wishlist-collapsed{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:8px;width:min(368px,100%);border:1px solid #cfd9f1;border-radius:12px;
+  padding:8px 11px;background:#fffdfae9;box-shadow:0 5px 18px #22334b1d;color:#476290;font-size:11px;font-weight:700;}
+.cc-wishlist-collapsed button{display:inline-flex;gap:3px;align-items:center;flex:none;border:0;
+  padding:6px 3px;background:transparent;color:#365ccb;font-size:11px;font-weight:850;}
+.cc-wishlist-heading button:hover{background:#f3f1ef;}
+.cc-wishlist-row{gap:3px;}
+.cc-wishlist-row .cc-wishlist-open{flex:1 1 0;min-width:0;gap:10px;}
+.cc-wishlist-row .cc-wishlist-open>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere;}
+.cc-wishlist-row .cc-wishlist-open svg{color:#cf6b55;flex:none;}
+.cc-wishlist-unstar{
+  flex:0 0 40px;width:40px;height:40px;
+  display:grid;place-items:center;border:0;background:transparent;
+  color:#365ccb;border-radius:10px;cursor:pointer;
+}
+.cc-wishlist-unstar:hover,.cc-wishlist-unstar:focus-visible{background:#eff2ff;}
+.cc-wishlist-undo{flex:0 0 auto;display:flex;gap:10px;justify-content:space-between;
+  align-items:center;padding:8px 10px;margin:0 0 8px;border-radius:9px;
+  background:#f4f6fd;color:#465e7d;font-size:11px;line-height:1.4;}
+.cc-wishlist-undo span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.cc-wishlist-undo button{border:0;background:transparent;color:#3158be;font-size:12px;font-weight:850;cursor:pointer;padding:7px;}
+.cc-wishlist-panel .cc-wishlist-remove{display:none;}
+/* Legend is in About (top-right i), not nested inside Explore. */
+.cc-about-pin-guide{padding:11px 12px 4px;margin:3px 0 0;background:#fff8ea;border:1px solid #eadbba;border-radius:11px;}
+.cc-about-pin-guide h3{font-size:12px;line-height:1.2;color:#334d67;margin:0 0 5px;}
+.cc-about-pin-guide .cc-pin-key{padding:4px 0 9px;border:0;margin:0;font-size:11px;}
+
+/* Low-emphasis pins in either focused mode. Critically, opacity/scale is on
+   the visual CHILD; MapLibre's own marker transform is never altered. */
+.capsule-pin.capsule-pin--deemphasized,
+.capsule-pin.capsule-pin--deemphasized.capsule-pin--starred,
+.capsule-pin.capsule-pin--deemphasized.capsule-pin--memory,
+.capsule-pin.capsule-pin--deemphasized.capsule-pin--featured {
+  opacity:.29!important;transform:rotate(-45deg) scale(.66);
+  filter:grayscale(.32) drop-shadow(0 1px 2px #273c4e2b)!important;
+}
+.capsule-pin.capsule-pin--selected{opacity:1!important;transform:rotate(-45deg) scale(1)!important;filter:drop-shadow(0 5px 7px #26394665)!important;}
+.capsule-pin-hit{transition:transform 160ms ease-out;}
+/* No badge or shared chooser: nearby spots are independent pins. */
+.cc-coincident-count,.cc-nearby-chooser{display:none!important;}
+
+/* Plain star and plain close control; visually attached to their title ROW. */
+.capsule-place-preview .cc-popup-title-row{display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0;}
+.capsule-place-preview .cc-popup-title-row h3{margin:0!important;flex:1 1 0;min-width:0;line-height:1.16;overflow-wrap:break-word;}
+.capsule-place-preview .cc-star-title,.cc-sheet-title-row .cc-star-title {
+  flex:0 0 44px!important;width:44px!important;height:44px!important;
+  padding:0!important;margin:-2px 0 0 0!important;
+  display:grid!important;place-items:center!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  border-radius:8px!important;color:#365ccb!important;
+}
+.capsule-place-preview .cc-star-title:hover,.capsule-place-preview .cc-star-title[aria-pressed="true"],
+.capsule-place-preview .cc-star-title:focus-visible,
+.cc-sheet-title-row .cc-star-title:hover,.cc-sheet-title-row .cc-star-title[aria-pressed="true"]{background:transparent!important;box-shadow:none!important;}
+.capsule-place-preview .pin-popup__header{padding-right:12px;}
+.capsule-place-preview .pin-popup__close{
+  border:0!important;background:transparent!important;box-shadow:none!important;
+  border-radius:8px!important;color:#44566b!important;
+  top:-4px!important;right:-6px!important;
+}
+.capsule-place-preview .pin-popup__close:hover{background:transparent!important;color:#b94c38!important;}
+.cc-sheet-title-row{align-items:flex-start;}
+.place-sheet__header .cc-sheet-title-row h2{margin:0!important;}
+
+@media(max-width:700px){
+  .app-shell .viewport{inset:0;}
+  .cc-floating-nav{left:12px;right:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));border-radius:15px;}
+  .cc-floating-nav>button{min-height:40px;padding:8px 10px;gap:6px;font-size:11px;}
+  .cc-floating-nav .nav-count{display:none;}
+  .map-bottom-controls{bottom:calc(92px + env(safe-area-inset-bottom,0px));left:auto;right:12px;}
+  .map-bottom-controls .long-press-tip{display:none;}
+  .map-bottom-controls .primary-add{padding:11px 14px;font-size:11px;border-radius:12px;}
+  .maplibregl-ctrl-bottom-right{bottom:144px!important;right:5px!important;}
+  .map-tools{gap:6px;}
+  .cc-wishlist-panel,.explore-discovery{max-height:min(43dvh,360px)!important;}
+  .cc-wishlist-list,.explore-discovery__list{max-height:none!important;}
+  .cc-floating-info{top:13px;right:13px;}
+  .cc-about-pin-guide .cc-pin-key{font-size:10px;}
+  .cc-magnetic__replay{top:6px;right:6px;}
+  .cc-skip-open{bottom:85px;}
+}
+@media(max-width:370px){
+  .cc-floating-nav>button{padding:7px 8px;}
+  .map-tools{row-gap:6px;}
+  .explore-count{padding:4px 7px;}
+}
+@media(max-height:620px){
+  .cc-wishlist-panel,.explore-discovery{max-height:32dvh!important;}
+  .cc-floating-nav{bottom:8px;}
+  .map-bottom-controls{bottom:82px;}
+}
+@media(prefers-reduced-motion:reduce){.cc-floating-nav>button,.capsule-pin-hit{transition:none!important}}

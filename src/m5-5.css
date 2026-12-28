@@ -1,0 +1,472 @@
+/* ========================================================================== 
+   CAMPUS CAPSULE · M5.5 — THE MAGNETIC TIME CAPSULE
+   Single physical surface, playful dimensional keepsake, tactile memory board.
+   The CSS is intentionally namespaced; no shared map / visit styles change.
+   ========================================================================== */
+:root {
+  --magnet-coral: #ed775b;
+  --magnet-brass: #d7a35a;
+  --magnet-ink: #273941;
+  --magnet-cream: #fffbef;
+  --magnet-cobalt: #456ec5;
+}
+.capsule-screen:has(.cc-magnetic) {
+  background:
+    radial-gradient(ellipse at 13% 2%, #ffe8c9 0%, transparent 39%),
+    radial-gradient(ellipse at 93% 52%, #e1ecf7 0%, transparent 45%),
+    #fff9ed;
+  overscroll-behavior: contain;
+}
+.cc-magnetic {
+  min-height:100%;
+  padding:0 12px 54px;
+  isolation:isolate;
+  overflow-x:clip;
+  position:relative;
+}
+.cc-magnetic__scene {
+  width: min(1010px, 100%);
+  margin: 0 auto;
+  min-height: calc(100dvh - 152px);
+  display: flow-root;
+  position:relative;
+}
+.cc-magnetic__sheet {
+  position:relative;
+  width:min(590px, calc(100% - 54px));
+  height:182px;
+  margin:clamp(88px, 19dvh, 190px) auto 0;
+  border:5px solid #cf9752;
+  border-radius:92px;
+  background:
+    repeating-linear-gradient(95deg, transparent 0,transparent 8px,#fff9eb07 8.5px,transparent 10px),
+    radial-gradient(ellipse at 45% 30%,#42565b 0%,#293d44 53%,#182b32 100%);
+  box-shadow:
+    0 31px 53px #273b3a35,
+    0 12px 17px #3c241d2c,
+    inset 0 0 0 3px #edc17a,
+    inset 0 0 24px 8px #101e2699;
+  transition:
+    width 850ms cubic-bezier(.22,.8,.2,1),
+    height 1150ms cubic-bezier(.24,.76,.22,1),
+    margin 950ms cubic-bezier(.22,.8,.2,1),
+    border-radius 830ms ease,
+    box-shadow 850ms ease;
+}
+.cc-magnetic__metal-grain {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  border-radius:inherit;
+  opacity:.28;
+  background:
+    repeating-linear-gradient(4deg,#fff7df08 0,#fff7df08 1px,transparent 1px,transparent 7px),
+    linear-gradient(90deg,#00000055,transparent 7%,transparent 94%,#00000055);
+}
+/* The painted outer face begins as the full barrel. As the inner magnetic
+ * surface expands it literally retracts to the top as the rolled-away edge. */
+.cc-magnetic__painted {
+  position:absolute;
+  z-index:4;
+  inset:0;
+  height:100%;
+  border-radius:86px;
+  border:2px solid #b24c37;
+  background:
+    radial-gradient(ellipse at 49% -52%,#ffe6bb9e 0%,transparent 59%),
+    linear-gradient(180deg,#ffbc93 0%,#f79069 11%,#eb6b50 36%,#e87457 54%,#b74c39 85%,#843828 100%);
+  box-shadow:
+    inset 0 10px 15px #fff3c467,
+    inset 0 -20px 25px #7529187a,
+    inset 0 0 3px #fbe6b8,
+    0 4px 7px #532e2857;
+  overflow:hidden;
+  transition:height 940ms cubic-bezier(.17,.83,.19,1),border-radius 900ms ease,box-shadow 900ms ease;
+}
+.cc-magnetic__painted::before {
+  content:'';
+  position:absolute;
+  height:1px;
+  left:5%;right:5%;top:18%;
+  background:#ffe4b35e;
+  box-shadow:0 2px 8px #ffe5ad6a;
+}
+.cc-magnetic__painted::after {
+  content:'';
+  position:absolute;
+  bottom:7px;
+  left:8%;right:8%;
+  height:11px;
+  border-radius:100%;
+  opacity:.45;
+  background:linear-gradient(180deg,transparent,#3b231e90);
+}
+.cc-magnetic__engraving {
+  position:absolute;
+  left:1%;top:6%;
+  width:98%;height:88%;
+  color:#fff1d3;
+  opacity:.36;
+  pointer-events:none;
+  filter:drop-shadow(0 1px 1px #852d21);
+}
+.cc-magnetic__brand {
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  color:#fff5e6;
+  text-align:center;
+  gap:5px;
+  text-shadow:0 2px 3px #9a473b78;
+  transition:opacity 240ms ease, transform 420ms ease;
+}
+.cc-magnetic__brand-icon {
+  display:grid;place-items:center;
+  border:1px solid #fff4d599;
+  width:44px;height:39px;
+  border-radius:12px 12px 14px 14px;
+}
+.cc-magnetic__brand-type {
+  font:650 clamp(24px,3vw,32px)/1 'Fraunces',Georgia,serif;
+  letter-spacing:-1.2px;
+}
+.cc-magnetic__brand small {
+  font:750 8px/1.4 'DM Sans',sans-serif;
+  letter-spacing:.20em;
+  opacity:.92;
+}
+.cc-magnetic__rim {
+  position:absolute;
+  top:0;bottom:0;
+  width:15px;
+  z-index:2;
+  background:linear-gradient(90deg,#86522e,#f4ce86 33%,#e2aa55 65%,#89542b);
+  border-right:1px solid #f7d990;
+  border-left:1px solid #92592f;
+  box-shadow:0 0 10px #733b2438;
+  transition:opacity 300ms ease;
+}
+.cc-magnetic__rim--left {left:18px}
+.cc-magnetic__rim--right {right:18px}
+.cc-magnetic__curl-line { display:none; }
+.cc-magnetic__lid {
+  position:absolute;
+  z-index:7;
+  width:70px;
+  height:192px;
+  top:50%;
+  border-radius:50%;
+  border:4px solid #aa693d;
+  background:
+    linear-gradient(100deg,#996139 0%,#f5cc80 19%,#c08041 51%,#f5ce8c 74%,#8c542d 100%);
+  box-shadow:0 9px 16px #4f292e3b,inset 5px 0 7px #fff5bd72,inset -5px 0 8px #643a2d66;
+  transform:translateY(-50%);
+  transition:transform 750ms cubic-bezier(.19,.85,.23,1), opacity 450ms ease;
+  pointer-events:none;
+}
+.cc-magnetic__lid--left {left:-37px}
+.cc-magnetic__lid--right {right:-37px}
+.cc-magnetic__lid-center {
+  position:absolute;
+  inset:8px 9px;
+  border-radius:50%;
+  border:2px solid #fff0b9;
+  background:radial-gradient(ellipse at 22% 18%,#ffe9b0 2%,#d69b54 33%,#a56236 85%);
+  box-shadow:inset -5px -7px 9px #7e4d315b,inset 3px 3px 8px #fff4cdab;
+}
+.cc-magnetic__lid-glint {
+  position:absolute;
+  width:8px;height:60%;
+  top:20%;left:14px;
+  border-radius:50%;
+  opacity:.57;
+  background:#fff2b6;
+  filter:blur(5px);
+}
+.cc-magnetic__rivet {
+  position:absolute;
+  width:17px;
+  height:17px;
+  z-index:6;
+  border-radius:50%;
+  border:2px solid #805333;
+  background:radial-gradient(circle at 31% 25%,#fff2ba,#e4b46a 40%,#ad713a 78%,#7f472e);
+  box-shadow:0 2px 3px #171c2280,inset 1px 1px 1px #fff4cc;
+  opacity:0;
+  transition:opacity 300ms 350ms ease;
+}
+.cc-magnetic__rivet--tl {top:14px;left:14px}
+.cc-magnetic__rivet--tr {top:14px;right:14px}
+.cc-magnetic__rivet--bl {bottom:14px;left:14px}
+.cc-magnetic__rivet--br {bottom:14px;right:14px}
+.cc-magnetic__inner {
+  position:relative;
+  z-index:2;
+  opacity:0;
+  visibility:hidden;
+  padding:64px 45px 55px;
+  transition:opacity 450ms ease;
+}
+.cc-magnetic__contents {width:100%;min-width:0;}
+/* Stage 1: lids detach while the rolled sheet remains cylindrical. */
+.cc-magnetic--unlatching .cc-magnetic__lid--left,
+.cc-magnetic--unfurling .cc-magnetic__lid--left {
+  transform:translate(-92px,-50%) rotate(-23deg);
+}
+.cc-magnetic--unlatching .cc-magnetic__lid--right,
+.cc-magnetic--unfurling .cc-magnetic__lid--right {
+  transform:translate(92px,-50%) rotate(23deg);
+}
+.cc-magnetic--unfurling .cc-magnetic__lid {opacity:0;transition-delay:400ms}
+/* Stage 2: THIS SAME SURFACE becomes the long magnetic display. The coral
+ * barrel retracts into a visible curved roller; graphite is revealed below. */
+.cc-magnetic--unfurling .cc-magnetic__sheet,
+.cc-magnetic--open .cc-magnetic__sheet {
+  width:100%;
+  margin-top:54px;
+  border-radius:25px 25px 20px 20px;
+  box-shadow:0 30px 54px #23313a30,0 12px 22px #23313a27,
+             inset 0 0 0 3px #e5b975,inset 0 0 35px 8px #12202c81;
+}
+.cc-magnetic--unfurling .cc-magnetic__sheet {height:max(950px,116dvh);}
+.cc-magnetic--unfurling .cc-magnetic__painted,
+.cc-magnetic--open .cc-magnetic__painted {
+  height:48px;
+  border-radius:19px 19px 28px 28px;
+  box-shadow:inset 0 6px 9px #ffe4af8f,inset 0 -13px 12px #8c362d8a,0 8px 12px #111f2c9c;
+}
+.cc-magnetic--unfurling .cc-magnetic__rim,
+.cc-magnetic--open .cc-magnetic__rim {opacity:0}
+.cc-magnetic--unfurling .cc-magnetic__brand,
+.cc-magnetic--open .cc-magnetic__brand {opacity:0;transform:scale(.86) translateY(-12px)}
+.cc-magnetic--unfurling .cc-magnetic__engraving,
+.cc-magnetic--open .cc-magnetic__engraving {opacity:0}
+.cc-magnetic--unfurling .cc-magnetic__rivet,
+.cc-magnetic--open .cc-magnetic__rivet {opacity:1}
+.cc-magnetic--unfurling .cc-magnetic__curl-line,
+.cc-magnetic--open .cc-magnetic__curl-line {
+  display:block;position:absolute;bottom:4px;left:5%;right:5%;height:4px;border-radius:50%;
+  background:linear-gradient(90deg,transparent,#ffe1ad9c 20%,#c967505b 80%,transparent);
+}
+.cc-magnetic--unfurling .cc-magnetic__inner {
+  visibility:visible;
+  position:absolute;
+  inset:0;
+  opacity:0;
+  animation:cc-magnetic-reveal 450ms 720ms both ease-out;
+  overflow:hidden;
+}
+@keyframes cc-magnetic-reveal {from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* Stage 3: the unfurled sheet stays in place; its content becomes a normal
+ * document that can grow indefinitely. Nothing is replaced or re-mounted. */
+.cc-magnetic--open .cc-magnetic__sheet {
+  height:auto;
+  min-height:max(950px,116dvh);
+}
+.cc-magnetic--open .cc-magnetic__lid {opacity:0;transform:translateY(-50%) scale(.35)}
+.cc-magnetic--open .cc-magnetic__inner {visibility:visible;opacity:1;}
+.cc-magnetic--open .cc-magnetic__sheet,
+.cc-magnetic--open .cc-magnetic__painted {transition:none}
+.cc-magnetic__opening-actions {
+  position:fixed;
+  right:22px;
+  bottom:93px;
+  z-index:9;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:7px;
+  border-radius:14px;
+  background:#fff8ebf5;
+  box-shadow:0 6px 19px #2a313427;
+  border:1px solid #ebd2ad;
+}
+.cc-magnetic__opening-note {display:flex;align-items:center;gap:5px;font:650 11px/1 'DM Sans',sans-serif;color:#855c45;padding-left:7px}
+.cc-magnetic__skip {
+  font:800 11px/1 'DM Sans',sans-serif;
+  padding:9px 11px;
+  color:#fffaf1;
+  background:#273941;
+  border:0;
+  border-radius:9px;
+}
+.cc-magnetic__skip:hover {background:#3f5960}
+
+/* THE MAGNETIC SCRAPBOOK — photo-forward, restrained collage rhythm. */
+.cc-magnetic .capsule-content {width:100%;padding:6px 8px 30px;}
+.cc-magnetic .capsule-header {
+  width:min(710px,100%);
+  margin:0 auto 42px;
+  position:relative;
+  text-align:center;
+  padding:27px 18px 28px;
+  border-radius:3px 6px 8px 7px;
+  background:linear-gradient(125deg,#fffcf2,#ffefda);
+  color:#263b4b;
+  box-shadow:0 10px 15px #111d2547,0 1px 3px #111e252b;
+  rotate:-.7deg;
+}
+.cc-magnetic .capsule-header::before {
+  content:'';
+  position:absolute;
+  left:50%;top:-11px;
+  width:28px;height:28px;
+  border-radius:50%;
+  transform:translateX(-50%);
+  border:3px solid #a86228;
+  background:radial-gradient(circle at 32% 24%,#ffebbc,#f3bb61 29%,#c88736 72%,#a86838);
+  box-shadow:0 3px 3px #1b1e2475,inset 1px 2px 2px #fff5ce;
+}
+.cc-magnetic .capsule-header h1 {font-size:clamp(35px,5vw,58px);margin:13px 0 8px;color:#24394c;}
+.cc-magnetic .capsule-header em {color:#d65d42;}
+.cc-magnetic .capsule-header>p {color:#65717b;}
+.cc-magnetic .capsule-eyebrow {color:#c15a41;}
+.cc-magnetic .capsule-backup-entry {background:#fffdf7;}
+.cc-magnetic .memory-list {
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  align-items:start;
+  gap:40px 24px;
+  padding:4px 0 18px;
+}
+.cc-magnetic .memory-card {
+  grid-column:span 6;
+  min-width:0;
+  margin:0;
+  padding:17px 17px 20px;
+  border:0;
+  border-radius:3px 8px 9px 4px;
+  background:#fffcf3;
+  color:#263447;
+  box-shadow:0 10px 2px -5px #121b2242,0 12px 24px #0e1e2c59;
+  position:relative;
+  translate:0;
+  transform:none !important;
+  rotate:var(--angle,0deg);
+  transition:rotate 180ms ease,translate 180ms ease,box-shadow 180ms ease;
+}
+.cc-magnetic .memory-card:hover,
+.cc-magnetic .memory-card:focus-within {
+  rotate:0deg;
+  translate:0 -4px;
+  box-shadow:0 14px 24px #0d152474;
+  z-index:1;
+}
+.cc-magnetic .memory-card:nth-child(6n+1){--angle:-1.5deg;grid-column:span 7;}
+.cc-magnetic .memory-card:nth-child(6n+2){--angle:2deg;grid-column:span 5;margin-top:36px;}
+.cc-magnetic .memory-card:nth-child(6n+3){--angle:1deg;grid-column:span 5;}
+.cc-magnetic .memory-card:nth-child(6n+4){--angle:-2deg;grid-column:span 7;margin-top:24px;}
+.cc-magnetic .memory-card:nth-child(6n+5){--angle:1.5deg;grid-column:span 6;}
+.cc-magnetic .memory-card:nth-child(6n+6){--angle:-1deg;grid-column:span 6;margin-top:26px;}
+.cc-magnetic .memory-card::before {
+  content:'';
+  position:absolute;
+  z-index:2;
+  width:31px;height:31px;
+  left:calc(50% - 15px);top:-16px;
+  border-radius:50%;
+  opacity:1;
+  rotate:0deg;
+  border:3px solid #9b552e;
+  background:radial-gradient(circle at 29% 22%,#ffe7b9 0%,#f9bb60 24%,#e09c40 55%,#ad612f 88%);
+  box-shadow:0 4px 5px #15202a88,inset 1px 1px 2px #ffefcb;
+  clip-path:none;
+}
+.cc-magnetic .memory-card:nth-child(3n+2)::before {
+  display:block;
+  background:radial-gradient(circle at 28% 24%,#b6e0ff,#5f9bd9 40%,#3655a4 87%);
+  border-color:#21488b;
+}
+.cc-magnetic .memory-card:nth-child(3n+3)::before {
+  display:block;
+  background:radial-gradient(circle at 28% 24%,#ffc1a4,#f08566 42%,#b84838 88%);
+  border-color:#9b3b33;
+}
+.cc-magnetic .memory-card__date {background:#ffdf89;color:#5b492e;border-radius:3px;}
+.cc-magnetic .memory-photos--card {
+  border-radius:2px;
+  height:clamp(155px,20vw,275px);
+  background:#e7e3d7;
+  margin:16px 0 0;
+}
+.cc-magnetic .memory-card:nth-child(4n+1) .memory-photos--card {height:clamp(195px,26vw,322px);}
+.cc-magnetic .memory-card:nth-child(5n+2) .memory-photos--card {height:clamp(175px,23vw,280px);}
+.cc-magnetic .memory-card__text {font:500 15px/1.65 'DM Sans',sans-serif;white-space:pre-wrap;color:#273b50;margin:17px 3px 20px;}
+.cc-magnetic .memory-card:not(:has(.memory-photos)) {background:#fff2db;}
+.cc-magnetic .memory-card:not(:has(.memory-photos)) .memory-card__text {font:500 clamp(17px,2vw,22px)/1.6 'Fraunces',Georgia,serif;}
+.cc-magnetic .memory-card__footer {border-top:1px dashed #cebba6;}
+.cc-magnetic .memory-card__footer button {color:#546372;}
+.cc-magnetic .memory-card__footer button:hover {color:#bb503b;}
+.cc-magnetic .capsule-empty {background:#fffaf0;max-width:540px;margin:50px auto;box-shadow:0 10px 19px #18252a6b;border:0;}
+.cc-magnetic .capsule-footer {padding:26px 8px 5px;color:#e5d9c5;}
+.cc-magnetic .capsule-footer button {color:#f9cd93;text-decoration:underline;text-underline-offset:3px;}
+
+@media (max-width:700px) {
+  .cc-magnetic {padding:0 5px 25px;}
+  .cc-magnetic__scene{width:100%;}
+  .cc-magnetic__sheet {
+    width:min(100% - 38px,470px);
+    height:120px;
+    margin-top:clamp(105px,20dvh,180px);
+    border-width:3px;
+    border-radius:72px;
+  }
+  .cc-magnetic__painted {border-radius:69px;}
+  .cc-magnetic__lid {width:47px;height:130px;border-width:3px;}
+  .cc-magnetic__lid--left {left:-24px;}
+  .cc-magnetic__lid--right {right:-24px;}
+  .cc-magnetic__lid-center {inset:6px 5px;}
+  .cc-magnetic__rim {width:9px;}
+  .cc-magnetic__rim--left {left:12px;}
+  .cc-magnetic__rim--right {right:12px;}
+  .cc-magnetic__brand {gap:2px;}
+  .cc-magnetic__brand-icon{width:34px;height:29px;}
+  .cc-magnetic__brand-icon svg{width:20px;height:20px;}
+  .cc-magnetic__brand-type {font-size:clamp(18px,5vw,27px);letter-spacing:-.8px;}
+  .cc-magnetic__brand small {font-size:6px;letter-spacing:.11em;}
+  .cc-magnetic--unlatching .cc-magnetic__lid--left,
+  .cc-magnetic--unfurling .cc-magnetic__lid--left {transform:translate(-36px,-50%) rotate(-19deg);}
+  .cc-magnetic--unlatching .cc-magnetic__lid--right,
+  .cc-magnetic--unfurling .cc-magnetic__lid--right {transform:translate(36px,-50%) rotate(19deg);}
+  .cc-magnetic--unfurling .cc-magnetic__sheet,
+  .cc-magnetic--open .cc-magnetic__sheet{margin-top:24px;border-radius:19px 19px 13px 13px;}
+  .cc-magnetic--unfurling .cc-magnetic__sheet {height:max(770px,110dvh);}
+  .cc-magnetic--open .cc-magnetic__sheet {min-height:max(770px,110dvh);}
+  .cc-magnetic__inner {padding:47px 17px 25px;}
+  .cc-magnetic--unfurling .cc-magnetic__painted,
+  .cc-magnetic--open .cc-magnetic__painted {height:37px;border-radius:11px 11px 20px 20px;}
+  .cc-magnetic__rivet{width:12px;height:12px;border-width:1px;}
+  .cc-magnetic__rivet--tl{top:10px;left:9px}
+  .cc-magnetic__rivet--tr{top:10px;right:9px}
+  .cc-magnetic__rivet--bl{bottom:10px;left:9px}
+  .cc-magnetic__rivet--br{bottom:10px;right:9px}
+  .cc-magnetic .capsule-content{padding:0 1px 18px;width:100%;}
+  .cc-magnetic .capsule-header{padding:27px 10px 21px; margin-bottom:33px;}
+  .cc-magnetic .capsule-header h1{font-size:clamp(29px,8vw,39px);letter-spacing:-1px;}
+  .cc-magnetic .capsule-header>p{font-size:12px;}
+  .cc-magnetic .capsule-stats{gap:9px;font-size:10px;}
+  .cc-magnetic .capsule-stats strong{font-size:13px;}
+  .cc-magnetic .capsule-backup-entry{margin-top:15px;}
+  .cc-magnetic .memory-list{grid-template-columns:minmax(0,1fr);gap:28px;}
+  .cc-magnetic .memory-card:nth-child(n){grid-column:auto;margin-top:0;--angle:0deg;rotate:0deg; padding:17px 13px;}
+  .cc-magnetic .memory-card::before{width:25px;height:25px;left:calc(50% - 12px);top:-13px;}
+  .cc-magnetic .memory-photos--card,
+  .cc-magnetic .memory-card:nth-child(4n+1) .memory-photos--card,
+  .cc-magnetic .memory-card:nth-child(5n+2) .memory-photos--card{height:clamp(160px,52vw,285px);}
+  .cc-magnetic .memory-card__text{font-size:14px;}
+  .cc-magnetic__opening-actions {bottom:86px;right:10px;}
+  .cc-magnetic__opening-note {display:none;}
+}
+@media(max-width:380px){
+  .cc-magnetic__sheet{width:calc(100% - 32px);}
+  .cc-magnetic__inner{padding:43px 10px 16px;}
+  .cc-magnetic .capsule-header{padding:27px 8px 20px;}
+  .cc-magnetic .capsule-header h1{font-size:30px;}
+  .cc-magnetic .memory-card__text{font-size:13px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .cc-magnetic *, .cc-magnetic *::before, .cc-magnetic *::after{transition:none!important;animation:none!important;}
+}

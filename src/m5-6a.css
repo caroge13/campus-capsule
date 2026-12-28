@@ -1,0 +1,56 @@
+/* M5.6A · visit completion + discovery usability; magnet artwork follows in M5.6B. */
+/* Minimal standalone star — 44px hit target for touch, no ornamental circle. */
+.cc-star-title {
+  flex:0 0 44px !important;width:44px !important;height:44px !important;
+  border:0 !important;border-radius:10px !important;
+  background:transparent !important;color:#365ccb !important;
+  display:grid;place-items:center;box-shadow:none !important;
+}
+.cc-star-title:hover,.cc-star-title:focus-visible,.cc-star-title[aria-pressed="true"]{background:#e9efff !important;outline-offset:2px}
+.cc-title-visited{width:44px;height:44px;display:grid;place-items:center;flex:none;color:#c35745;font-size:24px;font-weight:800}
+/* Exploration recommendations are deliberately labelled suggestions, not ranked findings. */
+.cc-explore-group{padding:8px 0 3px}
+.cc-explore-group + .cc-explore-group{border-top:1px solid #e6d9c8;margin-top:8px;padding-top:13px}
+.cc-explore-group h3{font:750 13px/1.3 'DM Sans',sans-serif;color:#263c5a;margin:0 0 3px;padding:0 5px}
+.cc-explore-group h3 span{color:#75839c;font-weight:600}
+.cc-explore-group>p{font:450 11px/1.4 'DM Sans',sans-serif;color:#68768b;margin:0 5px 9px}
+.cc-explore-group--all .explore-row{border-bottom-color:#efe6db}
+.cc-explore-group .explore-row__place{flex:1 1 0;min-width:0;width:auto}
+.cc-explore-group .explore-row__save{width:40px;min-width:40px;max-width:40px;flex:0 0 40px;padding:0}
+/* Two places sharing one doorway: compact accessible local chooser. */
+.cc-nearby-chooser{position:absolute;z-index:22;width:min(288px,calc(100% - 24px));max-height:min(48dvh,325px);overflow-y:auto;background:#fffdfa;border:1px solid #ded1c1;box-shadow:0 15px 46px #162a3975;border-radius:15px;padding:11px 12px;overscroll-behavior:contain}
+.cc-nearby-chooser__head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#243952;font-size:13px}
+.cc-nearby-chooser__head button{border:0;background:transparent;width:32px;height:32px;border-radius:7px;font-size:23px;color:#68778b;cursor:pointer}
+.cc-nearby-chooser p{font-size:11px;color:#68778b;line-height:1.4;margin:3px 0 7px}
+.cc-nearby-chooser__item{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 7px;text-align:left;background:transparent;border:0;border-top:1px solid #eee4d9;font-size:12px;font-weight:650;color:#23374f;cursor:pointer}
+.cc-nearby-chooser__item:hover,.cc-nearby-chooser__item:focus-visible{background:#f7f0e8}
+.cc-nearby-chooser__item span{color:#d25f48;flex:none}
+.cc-coincident-count{position:absolute;top:-7px;right:-7px;border-radius:12px;min-width:18px;height:18px;display:grid;place-items:center;background:#fffaf0;border:1px solid #c1aa8d;box-shadow:0 1px 4px #26364a33;color:#304560;font:850 10px/1 'DM Sans',sans-serif;pointer-events:none}
+/* One-tap check-in reversal is transient, accessible, and never requires editing a memory. */
+.cc-action-toast{display:flex;align-items:center;gap:13px;max-width:calc(100% - 24px)}
+.cc-action-toast button{border:1px solid #fff5df99;border-radius:9px;background:#fff3e2;color:#283a50;padding:7px 12px;font-weight:800;font-size:12px;cursor:pointer}
+/* Quick reentry uses the same unfolding object but does not repeat its full choreography. */
+.cc-magnetic--quick .cc-magnetic__sheet{transition-duration:260ms,300ms,280ms,280ms,260ms !important}
+.cc-magnetic--quick .cc-magnetic__painted{transition-duration:260ms,260ms,260ms !important}
+.cc-magnetic--quick .cc-magnetic__lid{transition-duration:210ms,230ms !important}
+.cc-magnetic--quick .cc-magnetic__inner{animation-duration:140ms !important;animation-delay:145ms !important}
+.cc-magnetic--quick .cc-magnetic__rivet{transition-delay:110ms !important}
+.cc-magnetic__replay{position:absolute;top:12px;right:clamp(12px,5vw,52px);z-index:8;border:0;background:#fff9eddf;border-radius:9px;padding:7px 10px;color:#455970;font:750 11px/1.2 'DM Sans',sans-serif;cursor:pointer}
+.cc-magnetic__replay:hover,.cc-magnetic__replay:focus-visible{background:#fff1d5}
+@media(max-width:700px){.cc-nearby-chooser{width:min(258px,calc(100% - 24px))}.cc-magnetic__replay{top:7px;right:12px}}
+@media(prefers-reduced-motion:reduce){.cc-magnetic__replay{display:none}.cc-action-toast{transition:none!important}}
+
+/* MapLibre positions geographic markers absolutely. Never change the outer
+   .capsule-marker-anchor position: it breaks pan/zoom geographic anchoring.
+   The marker's absolute positioning also anchors the small overlap-count badge. */
+.cc-action-toast{pointer-events:auto;white-space:normal}
+.cc-pin-key{display:flex;gap:9px;flex-wrap:wrap;padding:7px 5px 11px;border-bottom:1px solid #eadfd3;margin-bottom:9px;color:#69788c;font-size:10px;font-weight:700}
+.cc-pin-key span{display:inline-flex;gap:4px;align-items:center}
+.cc-pin-key i{width:16px;height:16px;display:inline-grid;place-items:center;border-radius:50%;font:850 10px/1 'DM Sans',sans-serif;font-style:normal}
+.cc-key-unvisited{background:#f3dda9;border:1px solid #e8cc8b}
+.cc-key-visited{background:#f0806f;color:white}
+.cc-key-starred{background:#4868ca;color:white}
+
+.capsule-pin--just-visited{animation:cc-visit-pop 450ms cubic-bezier(.21,1.35,.35,1) both}
+@keyframes cc-visit-pop{0%{scale:.73}57%{scale:1.13}100%{scale:1}}
+@media(prefers-reduced-motion:reduce){.capsule-pin--just-visited{animation:none}}

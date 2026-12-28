@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import GuidedTour from './components/GuidedTour';
 import CapsuleReveal from './components/CapsuleReveal';
-import { FEATURED_PIN_IDS, PERMANENT_PLACES, fetchCampusCatalogue, dedupePlaces, isExploreEligible } from './lib/explorationCatalog';
+import { ALWAYS_PIN_NAMED_IDS, FEATURED_PIN_IDS, PERMANENT_PLACES, fetchCampusCatalogue, dedupePlaces, distance, simplified, isExploreEligible } from './lib/explorationCatalog';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
@@ -17,11 +17,33 @@ import { MemoryPhotos, PhotoLightbox, usePhotoUrls } from './components/MemoryPh
 import { MAX_PHOTOS_PER_MEMORY, preparePhoto, type PreparedPhoto } from './lib/photos';
 import { db, memoriesFor, shortDate } from './lib/db';
 import { categoryForPlace } from './lib/placeCategories';
-import type { Coordinates, MapMode, Memory, MemoryPhoto, Place, Tab } from './lib/types';
+import type { Coordinates, MapMode, Memory, MemoryPhoto, Place, PlaceVisit, Tab } from './lib/types';
+import { reconcileVisitedWishlist } from './lib/wishlist';
+import { TOUR_STEP_COUNT } from './components/GuidedTour';
 
 type Editor = { placeId?: string; coords?: Coordinates; memory?: Memory; returnTab?: Tab };
 type MemoryDraft = { text: string; justVisited: boolean; date?: string; placeName?: string; newPhotos: PreparedPhoto[]; removedPhotoIds: string[] };
 const photosFor = (memoryId: string, photos: MemoryPhoto[]) => photos.filter(photo => photo.memoryId === memoryId).sort((a, b) => a.order - b.order);
+
+/** Editorial starting points only; a student survey will inform the final campus shortlist. */
+const STARTER_PLACE_IDS = [
+  'western-cronyn', 'western-spoke', 'western-uc', 'western-wave',
+  'western-grad-club', 'western-huron-main', 'western-brescia-main',
+  'western-kings-main',
+] as const;
+
+type UndoVisit = {
+  placeId: string;
+  previousVisit?: PlaceVisit;
+  previousWish?: Place;
+  createdCustomPlace: boolean;
+};
+
+/** Places discovered from basemap labels may have pre-upgrade IDs. Treat two
+ * nearby records with the same name as the same place for wishlist actions. */
+function sameCampusSpot(a: Place, b: Place) {
+  return a.id === b.id || (a.kind !== 'custom' && b.kind !== 'custom' && simplified(a.name) === simplified(b.name) && distance(a,b) < 110);
+}
 
 function memoryCount(placeId: string, memories: Memory[]) {
   return memories.filter((memory) => memory.placeId === placeId).length;
@@ -53,16 +75,29 @@ export default function App() {
   // A map label exists in React immediately when selected, but is only
   // written to IndexedDB if someone actually saves a memory there.
   const places = useMemo(() => dedupePlaces([
-    ...PERMANENT_PLACES, ...customPlaces, ...wishPlaces, ...catalogPlaces, ...discoveredLabels,
+    ...customPlaces, ...wishPlaces, ...PERMANENT_PLACES, ...catalogPlaces, ...discoveredLabels,
     ...(activeLabelPlace ? [activeLabelPlace] : []),
   ]), [customPlaces, wishPlaces, catalogPlaces, discoveredLabels, activeLabelPlace]);
   const placeLookup = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const visitedIds = useMemo(() => new Set([...memories.map(memory => memory.placeId), ...visits.filter(visit => visit.visited).map(visit => visit.placeId)]), [memories, visits]);
+  const visitedPlaces = useMemo(() => places.filter(p => visitedIds.has(p.id)), [places, visitedIds]);
+  const isVisitedPlace = (place: Place) => visitedIds.has(place.id) || visitedPlaces.some(saved => sameCampusSpot(saved, place));
   const suggestedPlaces = useMemo(() => dedupePlaces([...PERMANENT_PLACES, ...catalogPlaces, ...discoveredLabels])
     .filter(isExploreEligible).sort((a,b)=>a.name.localeCompare(b.name)), [catalogPlaces, discoveredLabels]);
-  const visitedLandmarks = suggestedPlaces.filter(p => visitedIds.has(p.id)).length;
-  const wishIds = useMemo(() => new Set(wishPlaces.map(p => p.id)), [wishPlaces]);
-  const unvisitedLandmarks = useMemo(() => suggestedPlaces.filter(p=>!visitedIds.has(p.id)), [suggestedPlaces, visitedIds]);
+  const visitedLandmarks = suggestedPlaces.filter(isVisitedPlace).length;
+  // Hide any pre-upgrade starred places which were already visited, even while
+  // the one-time IndexedDB cleanup is still running.
+  const activeWishes = useMemo(() => wishPlaces.filter(place => !visitedIds.has(place.id) && !visitedPlaces.some(saved => sameCampusSpot(saved, place))), [wishPlaces, visitedIds, visitedPlaces]);
+  const wishIds = useMemo(() => new Set(activeWishes.map(p => p.id)), [activeWishes]);
+  const isWishSaved = (place: Place) => activeWishes.some(saved => sameCampusSpot(saved, place));
+  const starterPlaces = useMemo(() => STARTER_PLACE_IDS
+    .map(id => suggestedPlaces.find(place => place.id === id))
+    .filter((place): place is Place => !!place && !isVisitedPlace(place)), [suggestedPlaces, visitedPlaces, visitedIds]);
+  useEffect(() => { void reconcileVisitedWishlist().catch(() => {
+    // Best effort; no data is discarded if browser storage is unavailable.
+  }); }, []);
+  const unvisitedLandmarks = useMemo(() => suggestedPlaces.filter(p=>!isVisitedPlace(p)), [suggestedPlaces, visitedPlaces, visitedIds]);
+  const otherExplorePlaces = useMemo(() => unvisitedLandmarks.filter(place => !STARTER_PLACE_IDS.some(id => id === place.id)), [unvisitedLandmarks]);
   const [addingExploreOnMap, setAddingExploreOnMap] = useState(false);
   const [pendingExploreName, setPendingExploreName] = useState('');
   const [newExploreCoords, setNewExploreCoords] = useState<Coordinates|null>(null);
@@ -79,7 +114,14 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [focusTarget, setFocusTarget] = useState<Coordinates | null>(null);
   const [showExploreList, setShowExploreList] = useState(true);
-  const [showWishlist, setShowWishlist] = useState(false);
+  const showWishlist = mapMode === 'wishlist';
+  const [wishlistPanelOpen, setWishlistPanelOpen] = useState(true);
+  const [undoWishlist, setUndoWishlist] = useState<Place | null>(null);
+  useEffect(() => {
+    if (!undoWishlist) return;
+    const timer = window.setTimeout(() => setUndoWishlist(null), 6500);
+    return () => window.clearTimeout(timer);
+  }, [undoWishlist]);
   const [starFeedback, setStarFeedback] = useState<{id:string;added:boolean}|null>(null);
   useEffect(() => { if (!starFeedback) return; const timer = window.setTimeout(() => setStarFeedback(null), 2300); return () => window.clearTimeout(timer); }, [starFeedback]);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -115,6 +157,18 @@ export default function App() {
 
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [undoVisit, setUndoVisit] = useState<UndoVisit | null>(null);
+  const [recentVisitId, setRecentVisitId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!recentVisitId) return;
+    const timer = window.setTimeout(() => setRecentVisitId(null), 1000);
+    return () => window.clearTimeout(timer);
+  }, [recentVisitId]);
+  useEffect(() => {
+    if (!undoVisit) return;
+    const timeout = window.setTimeout(() => setUndoVisit(null), 6500);
+    return () => window.clearTimeout(timeout);
+  }, [undoVisit]);
   const [backupOpen, setBackupOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{ photos: MemoryPhoto[]; index: number } | null>(null);
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 2600); return () => window.clearTimeout(timer); }, [toast]);
@@ -123,15 +177,41 @@ export default function App() {
     ? places.filter(place => place.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
     : [];
   const addToExplore = async (place: Place) => {
+    if (isVisitedPlace(place)) {
+      setToast('Already visited! This place is checked off ✓');
+      return;
+    }
     try {
+      let removed = false;
       await db.transaction('rw', db.explorePlaces, db.customPlaces, async () => {
-        if (wishIds.has(place.id)) { await db.explorePlaces.delete(place.id); return; }
+        const existing = activeWishes.find(saved => sameCampusSpot(saved, place));
+        if (existing) {
+          await db.explorePlaces.delete(existing.id);
+          removed = true;
+          return;
+        }
         if (place.kind !== 'landmark' && !customPlaces.some(saved => saved.id === place.id)) await db.customPlaces.put(place);
         await db.explorePlaces.put(place);
       });
-      setStarFeedback({id: place.id, added: !wishIds.has(place.id)});
-      setToast(wishIds.has(place.id) ? 'Removed from Places I Want to Visit' : 'Starred! Added to Places I Want to Visit ★');
+      setStarFeedback({id: place.id, added: !removed});
+      setToast(removed ? 'Removed from Places I Want to Visit' : 'Starred! Added to Places I Want to Visit ★');
     } catch { setToast('Could not update your list.'); }
+  };
+  /** Removing a saved place is reversible for 6.5 seconds; it never deletes
+   * memories, check-ins, or the underlying user-created location. */
+  const removeWishWithUndo = async (place: Place) => {
+    try {
+      await db.explorePlaces.delete(place.id);
+      setUndoWishlist(place);
+    } catch { setToast('Could not update your list.'); }
+  };
+  const restoreWish = async () => {
+    if (!undoWishlist) return;
+    const place = undoWishlist;
+    setUndoWishlist(null);
+    if (visitedIds.has(place.id)) return;
+    try { await db.explorePlaces.put(place); }
+    catch { setToast('Could not undo the removal.'); }
   };
   const beginNewExplore = (name: string) => {
     setPendingExploreName(name.trim());
@@ -153,7 +233,8 @@ export default function App() {
       });
       setNewExploreCoords(null); setPendingExploreName(''); setExploreNameDraft('');
       setToast('New spot added to Places I Want to Visit ★');
-      setShowWishlist(true);
+      setWishlistPanelOpen(true);
+      setMapMode('wishlist');
       setFocusTarget({lng:place.lng, lat:place.lat});
     } catch { setToast('Could not save this place.'); }
   };
@@ -192,8 +273,9 @@ export default function App() {
     setEditor({ coords });
   };
   const explorePlace = (place: Place) => {
-    setSelectedPlaceId(place.id);
-    setFocusTarget({ lng: place.lng, lat: place.lat });
+    const realPlace = places.find(item => sameCampusSpot(item, place)) ?? place;
+    setSelectedPlaceId(realPlace.id);
+    setFocusTarget({ lng: realPlace.lng, lat: realPlace.lat });
     setShowExploreList(false);
   };
   const closeRoute = () => {
@@ -288,6 +370,7 @@ export default function App() {
   }, [routeTargetId, routeFromGps]);
 
   const finishRestore = (result: ImportResult) => {
+    void reconcileVisitedWishlist().catch(() => undefined);
     setBackupOpen(false);
     setInspectedPlaceId(null);
     setSelectedPlaceId(null);
@@ -301,7 +384,7 @@ export default function App() {
   };
 
   const openCapsule = () => {
-    setShowWishlist(false);
+    setMapMode('memories');
     if (tab !== 'capsule') setCapsuleVisit(v=>v+1);
     closeRoute();
     setTab('capsule');
@@ -320,8 +403,11 @@ export default function App() {
       const memoryId = editor.memory?.id || crypto.randomUUID();
       let savedPlaceId = editor.placeId;
       const now = new Date().toISOString();
-      // Atomic write: failed photo storage should not leave orphaned custom pins.
-      await db.transaction('rw', db.customPlaces, db.memories, db.photos, db.placeVisits, async () => {
+      let previousVisit: PlaceVisit | undefined;
+      let previousWish: Place | undefined;
+      // A visit and wishlist completion are committed together. A failed photo
+      // write never checks off a place or removes its star halfway through.
+      await db.transaction('rw', db.customPlaces, db.memories, db.photos, db.placeVisits, db.explorePlaces, async () => {
         if (editor.coords) {
           const newPlace: Place = {
             id: crypto.randomUUID(),
@@ -334,11 +420,13 @@ export default function App() {
           savedPlaceId = newPlace.id;
         }
         if (!savedPlaceId) throw new Error('Choose a place first.');
+        previousWish = await db.explorePlaces.get(savedPlaceId);
+        if (value.justVisited) previousVisit = await db.placeVisits.get(savedPlaceId);
         const activeSecondary = places.find(p=>p.id===savedPlaceId && p.kind==='secondary');
         if (activeSecondary) await db.customPlaces.put(activeSecondary);
         if (value.justVisited) {
           // No placeholder memory record: exploration and the scrapbook remain separate.
-          const prior = await db.placeVisits.get(savedPlaceId);
+          const prior = previousVisit;
           await db.placeVisits.put({
             ...prior,
             placeId: savedPlaceId,
@@ -347,6 +435,7 @@ export default function App() {
             lastDate: value.date || prior?.lastDate || undefined,
             updatedAt: now,
           });
+          await db.explorePlaces.delete(savedPlaceId);
           return;
         }
         await db.memories.put({
@@ -370,18 +459,51 @@ export default function App() {
           order: nextOrder + index,
           createdAt: photo.createdAt,
         })));
+        await db.explorePlaces.delete(savedPlaceId);
       });
       setEditor(null);
       setError(null);
+      setUndoVisit(value.justVisited && savedPlaceId ? {
+        placeId: savedPlaceId,
+        previousVisit,
+        previousWish,
+        createdCustomPlace: Boolean(editor.coords),
+      } : null);
+      if (savedPlaceId && (value.justVisited || !editor.memory)) setRecentVisitId(savedPlaceId);
       setSelectedPlaceId(editor.returnTab === 'capsule' ? null : savedPlaceId || null);
       setTab(editor.returnTab || 'map');
       // M2 UX: keep the small marker preview; never force-open the detail drawer after saving.
       setInspectedPlaceId(null);
-      setToast(value.justVisited ? 'Visit checked off ✓' : editor.memory ? 'Memory updated ♡' : 'Memory tucked away ♡');
+      setToast(value.justVisited ? 'Visited ✓' : previousWish ? 'Memory saved ✓ · Removed from Want to Visit' : editor.memory ? 'Memory updated ♡' : 'Memory tucked away ♡');
       return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save. Please try again.');
       return false;
+    }
+  };
+
+  const undoLastVisit = async () => {
+    const snapshot = undoVisit;
+    if (!snapshot) return;
+    setUndoVisit(null);
+    try {
+      await db.transaction('rw', db.placeVisits, db.explorePlaces, db.customPlaces, db.memories, async () => {
+        if (snapshot.previousVisit) await db.placeVisits.put(snapshot.previousVisit);
+        else await db.placeVisits.delete(snapshot.placeId);
+        const hasMemory = await db.memories.where('placeId').equals(snapshot.placeId).count();
+        if (snapshot.previousWish && !snapshot.previousVisit?.visited && hasMemory === 0) {
+          await db.explorePlaces.put(snapshot.previousWish);
+        }
+        if (snapshot.createdCustomPlace && !snapshot.previousVisit && hasMemory === 0) {
+          await db.customPlaces.delete(snapshot.placeId);
+        }
+      });
+      setToast('Check-in undone');
+      setRecentVisitId(null);
+      setSelectedPlaceId(null);
+    } catch {
+      setToast('Could not undo that check-in. Please try again.');
+      setUndoVisit(snapshot);
     }
   };
 
@@ -441,8 +563,10 @@ export default function App() {
             onExploreToggle={(id) => { const place = placeLookup.get(id); if (place) void addToExplore(place); }}
             starFeedback={starFeedback}
             visitedIds={visitedIds}
+            recentlyVisitedId={recentVisitId}
             exploreIds={wishIds}
             featuredPinIds={FEATURED_PIN_IDS}
+            alwaysPinIds={ALWAYS_PIN_NAMED_IDS}
             onDiscoverLabels={(items) => setDiscoveredLabels(prior => { const merged = dedupePlaces([...prior,...items]).slice(0,300); return merged.length === prior.length ? prior : merged; })}
             onExplorePoint={proposeExplorePoint}
             choosingExplorePoint={addingExploreOnMap}
@@ -492,24 +616,34 @@ export default function App() {
                 aria-pressed={mapMode === 'explore'}
                 onClick={() => { setMapMode((current) => current === 'explore' ? 'memories' : 'explore'); setShowExploreList(true); }}
               ><Compass size={15} /> Explore campus</button>
-              <button className={`cc-wishlist-toggle${showWishlist ? ' is-active' : ''}`} aria-expanded={showWishlist}
-                onClick={() => { setShowWishlist(open => !open); setShowExploreList(false); }}>
-                <Star size={16} fill={showWishlist ? 'currentColor' : 'none'}/> Want to visit <span>({wishPlaces.length})</span>
+              <button className={`cc-wishlist-toggle${showWishlist ? ' is-active' : ''}`} aria-pressed={showWishlist} aria-expanded={showWishlist && wishlistPanelOpen}
+                onClick={() => {
+                  if (mapMode === 'wishlist') {
+                    if (wishlistPanelOpen) setMapMode('memories');
+                    else setWishlistPanelOpen(true);
+                  } else { setMapMode('wishlist'); setWishlistPanelOpen(true); }
+                  setShowExploreList(false);
+                }}>
+                <Star size={16} fill={showWishlist ? 'currentColor' : 'none'}/> Want to visit <span>({activeWishes.length})</span>
               </button>
               {mapMode === 'explore' && <span className="explore-count">{visitedLandmarks}/{suggestedPlaces.length} explored</span>}
             </div>
-            {showWishlist && <section className="cc-wishlist-panel" aria-label="Places I Want to Visit">
-              <div className="cc-wishlist-heading"><h2><Star size={16}/> Places I Want to Visit</h2><button aria-label="Close personal list" onClick={() => setShowWishlist(false)}><X size={16}/></button></div>
+            {showWishlist && !wishlistPanelOpen && <div className="cc-wishlist-collapsed"><span>{activeWishes.length} saved places · Wishlist map</span><button onClick={() => setWishlistPanelOpen(true)}>Show list <ChevronDown size={13}/></button></div>}
+            {showWishlist && wishlistPanelOpen && <section className="cc-wishlist-panel" aria-label="Places I Want to Visit">
+              <div className="cc-wishlist-heading"><h2><Star size={16}/> Places I Want to Visit</h2><button aria-label="Close personal list" onClick={() => setMapMode('memories')}><X size={16}/></button></div>
               <p>Places you've starred, whether or not they're on the campus discovery list.</p>
+              {undoWishlist && <div className="cc-wishlist-undo" role="status">
+                <span>Removed {undoWishlist.name}</span><button onClick={() => void restoreWish()}>Undo</button>
+              </div>}
               <div className="cc-wishlist-list">
-                {wishPlaces.length ? [...wishPlaces].sort((a,b)=>a.name.localeCompare(b.name)).map(place =>
+                {activeWishes.length ? [...activeWishes].sort((a,b)=>a.name.localeCompare(b.name)).map(place =>
                   <div className="cc-wishlist-row" key={place.id}>
-                    <button onClick={() => { explorePlace(place); setShowWishlist(false); }}><Star size={14} fill="currentColor"/><span>{place.name}</span><ArrowRight size={14}/></button>
-                    <button className="cc-wishlist-remove" aria-label={`Remove ${place.name} from Places I Want to Visit`} onClick={() => void addToExplore(place)}><X size={14}/></button>
+                    <button className="cc-wishlist-open" onClick={() => { explorePlace(place); setWishlistPanelOpen(false); }}><span>{place.name}</span><ArrowRight size={14}/></button>
+                    <button className="cc-wishlist-unstar" aria-label={`Unstar ${place.name} and remove from Places I Want to Visit`} onClick={() => void removeWishWithUndo(place)}><Star size={18} fill="currentColor"/></button>
                   </div>) : <div className="cc-wishlist-empty">No starred places yet. Tap the star on any place to save it here.</div>}
               </div>
             </section>}
-            {mapMode === 'explore' && !showWishlist && <section className="explore-discovery" aria-label="Campus places to explore">
+            {mapMode === 'explore' && <section className="explore-discovery" aria-label="Campus places to explore">
               <button className="explore-discovery__toggle" aria-expanded={showExploreList} onClick={() => setShowExploreList(value => !value)}>
                 <span><strong>Places to go</strong> · {unvisitedLandmarks.length} left to discover</span>
                 {showExploreList ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -517,14 +651,17 @@ export default function App() {
               {showExploreList && <div className="explore-discovery__list">
                 {catalogStatus==='loading' && <p>Finding more named campus places…</p>}
                 {catalogStatus==='offline' && <p>Showing saved and built-in places. More may appear as you browse the map.</p>}
-                {unvisitedLandmarks.length ? unvisitedLandmarks.map(place => <div className="explore-row" key={place.id}>
-                  <button className="explore-row__place" onClick={() => explorePlace(place)}>
-                    <span>{place.name}</span><ArrowRight size={15} />
-                  </button>
-                  <button className="explore-row__save" aria-label={wishIds.has(place.id) ? `Remove ${place.name} from Places I Want to Visit` : `Star ${place.name} for Places I Want to Visit`} onClick={() => void addToExplore(place)}>
-                    <Star size={16} fill={wishIds.has(place.id) ? 'currentColor' : 'none'}/>
-                  </button>
-                </div>) : <p>You've discovered them all! Add your own places above. ✳</p>}
+                {unvisitedLandmarks.length ? <>
+                  {starterPlaces.length > 0 && <div className="cc-explore-group">
+                    <h3>Suggested starting points</h3>
+                    <p>A few memorable places to explore—not a ranked popularity list.</p>
+                    {starterPlaces.map(place => <ExploreRow key={place.id} place={place} isStarred={isWishSaved(place)} onOpen={explorePlace} onStar={addToExplore} />)}
+                  </div>}
+                  <div className="cc-explore-group cc-explore-group--all">
+                    <h3>More campus places <span>({otherExplorePlaces.length})</span></h3>
+                    {otherExplorePlaces.map(place => <ExploreRow key={place.id} place={place} isStarred={isWishSaved(place)} onOpen={explorePlace} onStar={addToExplore} />)}
+                  </div>
+                </> : <p>You've discovered them all! Add your own places above. ✳</p>}
               </div>}
             </section>}
           </header>
@@ -602,7 +739,7 @@ export default function App() {
                   return (
                     <article className="memory-card" key={memory.id}>
                       <div className="memory-card__top">
-                        <span className="memory-card__date">{memory.eventDate ? shortDate(memory.eventDate) : 'A moment remembered'}</span>
+                        <span className="memory-card__date">{memory.eventDate ? shortDate(memory.eventDate) : `Logged ${shortDate(memory.createdAt.slice(0, 10))}`}</span>
                       </div>
                       <MemoryPhotos photos={photosFor(memory.id, photos)} mode="card" onOpen={(items, index) => setLightbox({ photos: items, index })} />
                       <p className="memory-card__text">{memory.text}</p>
@@ -627,7 +764,7 @@ export default function App() {
         </section>
       </main>
 
-      <nav className="bottom-nav" aria-label="Main navigation">
+      <nav className="cc-floating-nav" aria-label="Main navigation">
         <button className={tab === 'map' ? 'is-active' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={openMap}><MapPin size={20} fill={tab === 'map' ? 'currentColor' : 'none'} /><span>My Map</span></button>
         <button className={tab === 'capsule' ? 'is-active' : ''} aria-current={tab === 'capsule' ? 'page' : undefined} onClick={openCapsule}><BookHeart size={20} /><span>Time Capsule</span>{memories.length > 0 && <span className="nav-count">{memories.length}</span>}</button>
       </nav>
@@ -639,7 +776,7 @@ export default function App() {
             <header className="place-sheet__header">
               <button className="sheet-close" aria-label="Close place details" onClick={() => setInspectedPlaceId(null)}><X size={19} /></button>
               <div className="sheet-kicker"><MapPin size={15} /> {inspected.kind === 'custom' ? 'Your special spot' : categoryForPlace(inspected)}</div>
-              <div className="cc-sheet-title-row"><h2>{inspected.name}</h2><button className="cc-star-title" aria-label={wishIds.has(inspected.id) ? 'Remove from Places I Want to Visit' : 'Add to Places I Want to Visit'} aria-pressed={wishIds.has(inspected.id)} onClick={()=>void addToExplore(inspected)}><Star size={20} fill={wishIds.has(inspected.id) ? 'currentColor':'none'}/></button></div>
+              <div className="cc-sheet-title-row"><h2>{inspected.name}</h2>{visitedIds.has(inspected.id) ? <span className="cc-title-visited" aria-label="Visited"><Check size={20}/></span> : <button className="cc-star-title" aria-label={wishIds.has(inspected.id) ? 'Remove from Places I Want to Visit' : 'Add to Places I Want to Visit'} aria-pressed={wishIds.has(inspected.id)} onClick={()=>void addToExplore(inspected)}><Star size={20} fill={wishIds.has(inspected.id) ? 'currentColor':'none'}/></button>}</div>
               {starFeedback?.id === inspected.id && <p className="cc-star-feedback" role="status">{starFeedback.added ? 'Added to Places I Want to Visit' : 'Removed from Places I Want to Visit'}</p>}
               {wishIds.has(inspected.id) && starFeedback?.id !== inspected.id && <div className="cc-saved-label"><Star size={13} fill="currentColor"/> On your Places I Want to Visit list</div>}
               {visitsByPlace.get(inspected.id)?.visited && <p className="cc-visit-checked"><Check size={15}/> Visited and checked off</p>}
@@ -690,6 +827,10 @@ export default function App() {
           <button className="cc-dialog-x" aria-label="Close about" onClick={()=>setAboutOpen(false)}><X size={20}/></button>
           <BookHeart size={30} color="var(--cc-coral-action)"/>
           <h2>Campus Capsule</h2><p>Every place has a story. Save yours, then come back to it someday.</p>
+          <div className="cc-about-pin-guide" aria-label="Map pin guide">
+            <h3>Map pin guide</h3>
+            <div className="cc-pin-key"><span><i className="cc-key-unvisited"/>Not visited</span><span><i className="cc-key-visited">✓</i>Visited</span><span><i className="cc-key-starred">★</i>Want to visit</span></div>
+          </div>
           <p className="cc-map-credits">Map data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a>. Tiles from <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>.</p>
           <p className="cc-built">Built by <a href="https://carolinege.me" target="_blank" rel="noopener noreferrer">Caroline Ge</a></p>
           <button className="cc-about-action" onClick={replayTutorial}><HelpCircle size={17}/> Replay map walkthrough</button>
@@ -709,10 +850,29 @@ export default function App() {
           </>}
         </section>
       </div>}
-      {tab === 'map' && tutorialStep !== null && !editor && !inspected && !routeTarget && !showFeedback && !aboutOpen && <GuidedTour step={tutorialStep} onClose={closeTutorial} onNext={()=>tutorialStep===2 ? closeTutorial() : setTutorialStep(step=>step===null ? 0 : step+1)} />}
-      {toast && <div className="memory-toast" role="status">{toast}</div>}
+      {tab === 'map' && tutorialStep !== null && !editor && !inspected && !routeTarget && !showFeedback && !aboutOpen && <GuidedTour step={tutorialStep} onClose={closeTutorial} onNext={()=>tutorialStep===TOUR_STEP_COUNT-1 ? closeTutorial() : setTutorialStep(step=>step===null ? 0 : step+1)} />}
+      {(toast || undoVisit) && <div className="memory-toast cc-action-toast" role="status">
+        <span>{toast || 'Visited ✓'}</span>
+        {undoVisit && <button type="button" onClick={() => void undoLastVisit()} aria-label="Undo last visit-only check-in">Undo</button>}
+      </div>}
     </div>
   );
+}
+
+function ExploreRow({ place, isStarred, onOpen, onStar }: {
+  place: Place;
+  isStarred: boolean;
+  onOpen: (place: Place) => void;
+  onStar: (place: Place) => Promise<void>;
+}) {
+  return <div className="explore-row">
+    <button className="explore-row__place" onClick={() => onOpen(place)}>
+      <span>{place.name}</span><ArrowRight size={15} />
+    </button>
+    <button className="explore-row__save" aria-label={isStarred ? `Remove ${place.name} from Places I Want to Visit` : `Star ${place.name} for Places I Want to Visit`} aria-pressed={isStarred} onClick={() => void onStar(place)}>
+      <Star size={16} fill={isStarred ? 'currentColor' : 'none'}/>
+    </button>
+  </div>;
 }
 
 function MemoryEditor({ editor, place, savedPhotos, onClose, onSave, error }: {

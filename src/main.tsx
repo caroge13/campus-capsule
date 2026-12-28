@@ -7,6 +7,9 @@ import './m5-2.css';
 import './m5-3.css';
 import './m5-4.css';
 import './m5-4-1.css';
+import './m5-5.css';
+import './m5-6a.css';
+import './m5-6a-2.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
