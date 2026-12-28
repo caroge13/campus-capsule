@@ -1,0 +1,206 @@
+import { db } from './db';
+import { LANDMARKS } from './places';
+import { validPartialDate } from './visits';
+import type { Memory, MemoryPhoto, Place, PlaceVisit } from './types';
+import { createZip, parseZip, type ZipItem } from './zip';
+
+const BACKUP_KIND = 'campus-capsule-backup';
+const FORMAT_VERSION = 1;
+const MAX_FILE_BYTES = 250 * 1024 * 1024;
+const MAX_TEXT_BYTES = 6 * 1024 * 1024;
+const MAX_RECORDS = 10000;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', { fatal: true });
+
+type PhotoInfo = Omit<MemoryPhoto, 'data'> & { path: string; mime: string; size: number };
+type Manifest = {
+  kind: typeof BACKUP_KIND;
+  formatVersion: typeof FORMAT_VERSION;
+  campus: 'western';
+  exportedAt: string;
+  places: Place[];
+  memories: Memory[];
+  visits: PlaceVisit[];
+  photos: PhotoInfo[];
+};
+export type BackupPreview = {
+  fileName: string;
+  exportedAt: string;
+  memoryCount: number;
+  placeCount: number;
+  photoCount: number;
+  visitCount: number;
+  bytes: number;
+};
+export type ImportMode = 'merge' | 'replace';
+export type ImportResult = { memoriesAdded: number; placesAdded: number; photosAdded: number; visitsAdded: number; memoriesSkipped: number; replaced: boolean };
+export type PreparedBackup = { preview: BackupPreview; manifest: Manifest; photos: MemoryPhoto[] };
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(`Cannot restore backup: ${message}`);
+}
+function isObject(item: unknown): item is Record<string, unknown> {
+  return typeof item === 'object' && item !== null && !Array.isArray(item);
+}
+function validTime(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && !Number.isNaN(Date.parse(value));
+}
+function optionalDate(value: unknown) { return value === undefined || (typeof value === 'string' && value.length > 0 && validPartialDate(value)); }
+function validId(value: unknown): value is string { return typeof value === 'string' && value.length > 0 && value.length <= 120 && !/[\\/\0]/.test(value); }
+function validPlace(value: unknown): value is Place {
+  if (!isObject(value)) return false;
+  return validId(value.id) && typeof value.name === 'string' && value.name.length <= 150 && value.name.trim().length > 0 &&
+    (value.kind === 'custom' || value.kind === 'secondary') &&
+    typeof value.lat === 'number' && Number.isFinite(value.lat) && Math.abs(value.lat) <= 90 &&
+    typeof value.lng === 'number' && Number.isFinite(value.lng) && Math.abs(value.lng) <= 180 &&
+    (value.category === undefined || typeof value.category === 'string');
+}
+function validMemory(value: unknown): value is Memory {
+  if (!isObject(value)) return false;
+  return validId(value.id) && validId(value.placeId) && typeof value.text === 'string' && value.text.length > 0 && value.text.length <= 15000 &&
+    optionalDate(value.eventDate) && validTime(value.createdAt) && validTime(value.updatedAt);
+}
+function validVisit(value: unknown): value is PlaceVisit {
+  return isObject(value) && validId(value.placeId) && optionalDate(value.firstDate) && optionalDate(value.lastDate) && validTime(value.updatedAt);
+}
+function validPhotoInfo(value: unknown): value is PhotoInfo {
+  if (!isObject(value)) return false;
+  return validId(value.id) && validId(value.memoryId) && typeof value.name === 'string' && value.name.length <= 255 &&
+    typeof value.path === 'string' && /^photos\/[a-zA-Z0-9-]{1,120}\.(?:jpg|png|webp)$/.test(value.path) &&
+    (value.mime === 'image/jpeg' || value.mime === 'image/png' || value.mime === 'image/webp') &&
+    typeof value.order === 'number' && Number.isSafeInteger(value.order) && value.order >= 0 && value.order <= 100000 &&
+    typeof value.size === 'number' && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= MAX_FILE_BYTES &&
+    validTime(value.createdAt);
+}
+function uniqueBy<T>(list: T[], key: (item: T) => string, description: string) {
+  const ids = new Set<string>();
+  for (const item of list) {
+    const id = key(item);
+    assert(!ids.has(id), `duplicate ${description} identifier`);
+    ids.add(id);
+  }
+}
+
+export async function exportBackup(): Promise<{ filename: string; blob: Blob; counts: BackupPreview }> {
+  const [places, memories, visits, photos] = await db.transaction('r', db.customPlaces, db.memories, db.placeVisits, db.photos,
+    async () => Promise.all([db.customPlaces.toArray(), db.memories.toArray(), db.placeVisits.toArray(), db.photos.toArray()]));
+  const exportedAt = new Date().toISOString();
+  const items: ZipItem[] = [];
+  const photoInfos: PhotoInfo[] = [];
+  for (const photo of photos) {
+    const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(photo.data.type) ? photo.data.type : 'image/jpeg';
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    const path = `photos/${photo.id}.${ext}`;
+    const bytes = new Uint8Array(await photo.data.arrayBuffer());
+    photoInfos.push({ id: photo.id, memoryId: photo.memoryId, name: photo.name, order: photo.order,
+      createdAt: photo.createdAt, path, mime, size: bytes.byteLength });
+    items.push({ name: path, bytes });
+  }
+  const manifest: Manifest = { kind: BACKUP_KIND, formatVersion: FORMAT_VERSION, campus: 'western',
+    exportedAt, places, memories, visits, photos: photoInfos };
+  items.unshift({ name: 'manifest.json', bytes: encoder.encode(JSON.stringify(manifest, null, 2)) });
+  const blob = createZip(items);
+  const filename = `campus-capsule-backup-${exportedAt.slice(0, 10)}.zip`;
+  return { filename, blob, counts: {
+    fileName: filename, exportedAt, memoryCount: memories.length, placeCount: places.length,
+    photoCount: photos.length, visitCount: visits.length, bytes: blob.size,
+  } };
+}
+
+export async function inspectBackup(file: File): Promise<PreparedBackup> {
+  assert(file.size > 0 && file.size <= MAX_FILE_BYTES, 'choose a backup ZIP smaller than 250 MB');
+  const files = parseZip(await file.arrayBuffer());
+  const rawManifest = files.get('manifest.json');
+  assert(rawManifest && rawManifest.byteLength < MAX_TEXT_BYTES, 'manifest.json is missing or too large');
+  let parsed: unknown;
+  try { parsed = JSON.parse(decoder.decode(rawManifest)); }
+  catch { throw new Error('Cannot restore backup: manifest.json is not readable JSON.'); }
+  assert(isObject(parsed) && parsed.kind === BACKUP_KIND && parsed.formatVersion === FORMAT_VERSION && parsed.campus === 'western',
+    'this is not a supported Western Campus Capsule backup');
+  assert(validTime(parsed.exportedAt), 'missing export date');
+  assert(Array.isArray(parsed.places) && parsed.places.length <= MAX_RECORDS && parsed.places.every(validPlace), 'invalid custom places');
+  assert(Array.isArray(parsed.memories) && parsed.memories.length <= MAX_RECORDS && parsed.memories.every(validMemory), 'invalid memories');
+  assert(Array.isArray(parsed.visits) && parsed.visits.length <= MAX_RECORDS && parsed.visits.every(validVisit), 'invalid visit dates');
+  assert(Array.isArray(parsed.photos) && parsed.photos.length <= MAX_RECORDS && parsed.photos.every(validPhotoInfo), 'invalid photos');
+  const manifest = parsed as Manifest;
+  uniqueBy(manifest.places, item => item.id, 'place');
+  uniqueBy(manifest.memories, item => item.id, 'memory');
+  uniqueBy(manifest.visits, item => item.placeId, 'visit');
+  uniqueBy(manifest.photos, item => item.id, 'photo');
+  uniqueBy(manifest.photos, item => item.path, 'photo file');
+  const knownPlaces = new Set([...LANDMARKS.map(p => p.id), ...manifest.places.map(p => p.id)]);
+  const memoryIds = new Set(manifest.memories.map(m => m.id));
+  assert(manifest.memories.every(m => knownPlaces.has(m.placeId)), 'one or more memories reference missing places');
+  assert(manifest.visits.every(v => knownPlaces.has(v.placeId)), 'one or more visit dates reference missing places');
+  const photos: MemoryPhoto[] = [];
+  for (const info of manifest.photos) {
+    assert(memoryIds.has(info.memoryId), 'a photo references a missing memory');
+    const bytes = files.get(info.path);
+    assert(bytes && bytes.byteLength === info.size, `missing photo: ${info.path}`);
+    const validSignature = info.mime === 'image/jpeg'
+      ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : info.mime === 'image/png'
+      ? bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+      : bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+    assert(validSignature, `unexpected image format: ${info.path}`);
+    photos.push({ id: info.id, memoryId: info.memoryId, order: info.order, name: info.name,
+      createdAt: info.createdAt, data: new Blob([new Uint8Array(bytes)], { type: info.mime }) });
+  }
+  assert(files.size === photos.length + 1, 'ZIP contains files that are not part of the diary');
+  return { manifest, photos, preview: {
+    fileName: file.name, exportedAt: manifest.exportedAt, memoryCount: manifest.memories.length,
+    placeCount: manifest.places.length, photoCount: manifest.photos.length,
+    visitCount: manifest.visits.length, bytes: file.size,
+  } };
+}
+
+/** One IndexedDB transaction: quota errors roll the whole restore back. */
+export async function restoreBackup(backup: PreparedBackup, mode: ImportMode): Promise<ImportResult> {
+  const { manifest, photos } = backup;
+  return db.transaction('rw', db.customPlaces, db.memories, db.photos, db.placeVisits, async () => {
+    if (mode === 'replace') {
+      await Promise.all([db.customPlaces.clear(), db.memories.clear(), db.photos.clear(), db.placeVisits.clear()]);
+      if (manifest.places.length) await db.customPlaces.bulkAdd(manifest.places);
+      if (manifest.memories.length) await db.memories.bulkAdd(manifest.memories);
+      if (photos.length) await db.photos.bulkAdd(photos);
+      if (manifest.visits.length) await db.placeVisits.bulkAdd(manifest.visits);
+      return { memoriesAdded: manifest.memories.length, placesAdded: manifest.places.length,
+        photosAdded: photos.length, visitsAdded: manifest.visits.length, memoriesSkipped: 0, replaced: true };
+    }
+    const [currentPlaces, currentMemories, currentPhotos, currentVisits] = await Promise.all([
+      db.customPlaces.toCollection().primaryKeys(), db.memories.toCollection().primaryKeys(),
+      db.photos.toCollection().primaryKeys(), db.placeVisits.toCollection().primaryKeys(),
+    ]);
+    const filterMissing = <T>(list: T[], existing: (string | number)[], key: (item: T) => string) => {
+      const ids = new Set(existing.map(String));
+      return list.filter(item => !ids.has(key(item)));
+    };
+    const placesToAdd = filterMissing(manifest.places, currentPlaces, item => item.id);
+    const memoriesToAdd = filterMissing(manifest.memories, currentMemories, item => item.id);
+    // Only restore photos for newly imported memories. If a matching memory ID
+    // already exists, importing old photos could undo intentional edits/deletions.
+    const newlyImportedMemoryIds = new Set(memoriesToAdd.map(item => item.id));
+    const photosToAdd = filterMissing(photos, currentPhotos, item => item.id)
+      .filter(photo => newlyImportedMemoryIds.has(photo.memoryId));
+    const visitsToAdd = filterMissing(manifest.visits, currentVisits, item => item.placeId);
+    if (placesToAdd.length) await db.customPlaces.bulkAdd(placesToAdd);
+    if (memoriesToAdd.length) await db.memories.bulkAdd(memoriesToAdd);
+    if (photosToAdd.length) await db.photos.bulkAdd(photosToAdd);
+    if (visitsToAdd.length) await db.placeVisits.bulkAdd(visitsToAdd);
+    return { memoriesAdded: memoriesToAdd.length, placesAdded: placesToAdd.length,
+      photosAdded: photosToAdd.length, visitsAdded: visitsToAdd.length,
+      memoriesSkipped: manifest.memories.length - memoriesToAdd.length, replaced: false };
+  });
+}
+
+export function downloadBackup(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Safari needs time to begin the download before the object URL is revoked.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

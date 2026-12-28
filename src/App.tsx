@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
-  Plus, Search, Sparkles, Trash2, X, ImagePlus, Navigation2, LocateFixed, Footprints, ChevronDown, ChevronUp, RefreshCw,
+  Plus, Search, Sparkles, Trash2, X, ImagePlus, Navigation2, LocateFixed, Footprints, ChevronDown, ChevronUp, RefreshCw, Archive,
 } from 'lucide-react';
 import MapCanvas from './components/MapCanvas';
+import { BackupDialog } from './components/BackupDialog';
+import type { ImportResult } from './lib/backup';
 import { VisitDates } from './components/VisitDates';
 import { getWalkingRoute, walkingDistance, walkingTime, type WalkingRoute } from './lib/routing';
 import { WESTERN } from './lib/places';
@@ -69,6 +71,7 @@ export default function App() {
 
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [backupOpen, setBackupOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{ photos: MemoryPhoto[]; index: number } | null>(null);
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 2600); return () => window.clearTimeout(timer); }, [toast]);
 
@@ -204,6 +207,19 @@ export default function App() {
     }, () => undefined, { enableHighAccuracy: true, maximumAge: 15000 });
     return () => navigator.geolocation.clearWatch(watch);
   }, [routeTargetId, routeFromGps]);
+
+  const finishRestore = (result: ImportResult) => {
+    setBackupOpen(false);
+    setInspectedPlaceId(null);
+    setSelectedPlaceId(null);
+    setActiveLabelPlace(null);
+    setEditor(null);
+    closeRoute();
+    setTab('capsule');
+    setToast(result.replaced
+      ? `Diary restored: ${result.memoriesAdded} memories ♡`
+      : `Added ${result.memoriesAdded} memories, ${result.photosAdded} photos ♡`);
+  };
 
   const openCapsule = () => {
     closeRoute();
@@ -438,6 +454,7 @@ export default function App() {
                 <span className="stat-divider" />
                 <span><strong>{visitedIds.size}</strong> {visitedIds.size === 1 ? 'place' : 'places'} remembered</span>
               </div>
+              <button className="capsule-backup-entry" onClick={() => setBackupOpen(true)}><Archive size={15} /> Backup & restore</button>
             </div>
             {sortedMemories.length ? (
               <div className="memory-list">
@@ -523,6 +540,7 @@ export default function App() {
         onSave={saveMemory}
         error={error}
       />}
+      {backupOpen && <BackupDialog onClose={() => setBackupOpen(false)} onRestored={finishRestore} />}
       {lightbox && <PhotoLightbox photos={lightbox.photos} startIndex={lightbox.index} onClose={() => setLightbox(null)} />}
       {toast && <div className="memory-toast" role="status">{toast}</div>}
     </div>
