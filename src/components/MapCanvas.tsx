@@ -27,6 +27,9 @@ type Props = {
   onDirections: (id: string) => void;
   onExploreToggle: (id: string) => void;
   exploreIds: Set<string>;
+  featuredPinIds: Set<string>;
+  visitedIds: Set<string>;
+  starFeedback: {id:string;added:boolean}|null;
   onDiscoverLabels: (places: Place[]) => void;
   choosingExplorePoint: boolean;
   onExplorePoint: (coords: Coordinates) => void;
@@ -76,7 +79,7 @@ const excludedLabelLayer = /road|highway|motorway|tunnel|bridge|housenumber|coun
 export default function MapCanvas({
   places, memories, photos, mode, selectedPlaceId, placing,
   draftCoords, draftEditor, onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin,
-  onDirections, onExploreToggle, exploreIds, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
+  onDirections, onExploreToggle, exploreIds, featuredPinIds, visitedIds, starFeedback, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -116,7 +119,7 @@ export default function MapCanvas({
       minZoom: 13.6,
       maxZoom: 19,
       maxBounds: WESTERN.bounds,
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
     mapRef.current = map;
     map.doubleClickZoom.disable();
@@ -282,31 +285,40 @@ export default function MapCanvas({
     markerRefs.current = [];
     markerElementRefs.current.clear();
 
+    const markerData: Array<{ place:Place; marker:Marker; anchor:HTMLDivElement; priority:number }> = [];
     places.forEach(place => {
-      // Secondary places deliberately have a clickable MAP LABEL, not a pin.
-      if (place.kind === 'secondary') return;
+      // Ordinary named locations stay clickable as underlying map text.
+      // Featured destinations and personally starred places get real pins.
+      if (place.kind === 'secondary' && !featuredPinIds.has(place.id) && !exploreIds.has(place.id)) return;
       const count = memories.filter(memory => memory.placeId === place.id).length;
+      const visited = visitedIds.has(place.id);
+      const starred = !visited && exploreIds.has(place.id);
+      const featured = featuredPinIds.has(place.id);
       const anchor = document.createElement('div');
       anchor.className = 'capsule-marker-anchor';
       const hitTarget = document.createElement('button');
       hitTarget.type = 'button';
       hitTarget.className = 'capsule-pin-hit';
-      hitTarget.setAttribute('aria-label', `${place.name}${count ? `, ${count} memories` : ', not yet visited'}`);
+      hitTarget.setAttribute('aria-label', `${place.name}${visited ? count ? `, visited, ${count} memories` : ', visited' : ', not yet visited'}`);
       hitTarget.title = place.name;
       const visual = document.createElement('span');
       visual.className = [
         'capsule-pin',
-        count ? 'capsule-pin--memory' : 'capsule-pin--landmark',
+        visited ? 'capsule-pin--memory' : starred ? 'capsule-pin--starred' : 'capsule-pin--landmark',
         place.kind === 'custom' ? 'capsule-pin--custom' : '',
-        mode === 'explore' && !count && place.kind === 'landmark' ? 'capsule-pin--explore' : '',
-        mode === 'memories' && !count ? 'capsule-pin--quiet' : '',
-        mode === 'explore' && count ? 'capsule-pin--quiet-in-explore' : '',
+        featured ? 'capsule-pin--featured' : '',
+        mode === 'explore' && !visited && place.kind === 'landmark' && !starred ? 'capsule-pin--explore' : '',
+        mode === 'memories' && !visited && !starred && !featured ? 'capsule-pin--quiet' : '',
+        mode === 'explore' && visited && !starred ? 'capsule-pin--quiet-in-explore' : '',
       ].filter(Boolean).join(' ');
-      visual.innerHTML = count ? '<span aria-hidden="true">♥</span>' : place.kind === 'custom'
-        ? '<span aria-hidden="true">✦</span>'
+      visual.innerHTML = visited ? '<span aria-hidden="true">✓</span>' : starred ? '<span aria-hidden="true">★</span>'
+        : featured ? '<span aria-hidden="true" class="pin-dot"></span>'
+        : place.kind === 'custom' ? '<span aria-hidden="true">✦</span>'
         : '<span aria-hidden="true" class="pin-dot"></span>';
       hitTarget.addEventListener('click', event => {
         event.stopPropagation();
+        if (choosingRouteStartRef.current) { handlersRef.current.onRouteStart({lng: place.lng, lat: place.lat}); return; }
+        if (choosingExplorePointRef.current) { handlersRef.current.onExplorePoint({lng: place.lng, lat: place.lat}); return; }
         handlersRef.current.onSelect(place.id);
       });
       hitTarget.addEventListener('dblclick', event => {
@@ -316,10 +328,47 @@ export default function MapCanvas({
       hitTarget.append(visual);
       anchor.append(hitTarget);
       markerElementRefs.current.set(place.id, { visual, anchor });
-      markerRefs.current.push(new maplibregl.Marker({ element: anchor, anchor: 'bottom' })
-        .setLngLat([place.lng, place.lat]).addTo(map));
+      const marker = new maplibregl.Marker({ element: anchor, anchor: 'bottom' })
+        .setLngLat([place.lng, place.lat]).addTo(map);
+      markerRefs.current.push(marker);
+      markerData.push({place,marker,anchor,priority: starred ? 100 : visited ? 90 : featured ? 80 : place.kind === 'landmark' ? 50 : 15});
     });
-  }, [places, memories, mode]);
+
+    // The visible pins are filtered rather than deleted. On a wide zoom,
+    // stars/memory pins survive while low-priority recommendations fade out.
+    // On the detailed zoom, nearby pins are allowed as there is enough room.
+    const syncVisibility = () => {
+      const zoom = map.getZoom();
+      const width = map.getContainer().clientWidth, height = map.getContainer().clientHeight;
+      const placed: Array<{x:number,y:number}> = [];
+      const ordered = [...markerData].sort((a,b) =>
+        (a.place.id === selectedPlaceId ? 200 : a.priority) - (b.place.id === selectedPlaceId ? 200 : b.priority));
+      ordered.reverse().forEach(item => {
+        const selected = item.place.id === selectedPlaceId;
+        const pinned = exploreIds.has(item.place.id) || visitedIds.has(item.place.id);
+        const notable = featuredPinIds.has(item.place.id);
+        const minZoom = pinned ? 0 : notable ? 14.0 : item.place.kind === 'landmark' ? 15.25 : 16.8;
+        const point = map.project([item.place.lng,item.place.lat]);
+        const onscreen = point.x > -35 && point.y > -35 && point.x < width+35 && point.y < height+35;
+        // Suppress only overlapping lesser-priority pins. Stronger priorities
+        // always win, and all remain reachable in search or by zooming in.
+        const collision = placed.some(p => Math.hypot(p.x-point.x,p.y-point.y) < (zoom >= 17.2 ? 23 : 37));
+        const show = onscreen && (zoom >= minZoom || selected) && (selected || !collision);
+        item.anchor.style.visibility = show ? 'visible' : 'hidden';
+        item.anchor.style.pointerEvents = show ? 'auto' : 'none';
+        if (show) placed.push({x:point.x,y:point.y});
+      });
+    };
+    syncVisibility();
+    map.on('zoom', syncVisibility);
+    map.on('moveend', syncVisibility);
+    map.on('resize', syncVisibility);
+    return () => {
+      map.off('zoom',syncVisibility);
+      map.off('moveend',syncVisibility);
+      map.off('resize',syncVisibility);
+    };
+  }, [places, memories, mode, selectedPlaceId, exploreIds, featuredPinIds, visitedIds]);
 
   // Explicit affiliate names are rendered as labels rather than pins, even
   // when the selected tile style omits their text at this zoom level.
@@ -332,7 +381,7 @@ export default function MapCanvas({
       const anchor = document.createElement('button');
       anchor.type='button'; anchor.className='cc-affiliate-label'; anchor.textContent=place.name;
       anchor.title=`Open ${place.name}`; anchor.setAttribute('aria-label',`Open ${place.name}`);
-      anchor.addEventListener('click',(event)=> { event.stopPropagation(); handlersRef.current.onLabelSelect(place); });
+      anchor.addEventListener('click',(event)=> { event.stopPropagation(); if (choosingRouteStartRef.current) {handlersRef.current.onRouteStart({lng:place.lng,lat:place.lat});return;} if (choosingExplorePointRef.current) {handlersRef.current.onExplorePoint({lng:place.lng,lat:place.lat});return;} handlersRef.current.onLabelSelect(place); });
       labelMarkersRef.current.push(new maplibregl.Marker({element:anchor,anchor:'center'}).setLngLat([place.lng,place.lat]).addTo(map));
     }
     return () => {labelMarkersRef.current.forEach(marker=>marker.remove());labelMarkersRef.current=[];};
@@ -368,10 +417,25 @@ export default function MapCanvas({
     header.append(close);
     const eyebrow = document.createElement('span');
     eyebrow.className = 'pin-popup__eyebrow';
-    eyebrow.textContent = place.kind === 'custom' ? '✦ Your special spot' : categoryForPlace(place);
+    eyebrow.textContent = visitedIds.has(place.id) ? '✓ VISITED' : exploreIds.has(place.id) ? '★ WANT TO VISIT' : place.kind === 'custom' ? '✦ Your special spot' : categoryForPlace(place);
     const title = document.createElement('h3');
     title.textContent = place.name;
-    header.append(eyebrow, title);
+    const titleRow = document.createElement('div');
+    titleRow.className = 'cc-popup-title-row';
+    const star = document.createElement('button');
+    star.type='button'; star.className='cc-star-title';
+    star.setAttribute('aria-label', exploreIds.has(place.id) ? 'Remove from Places I Want to Visit' : 'Add to Places I Want to Visit');
+    star.setAttribute('aria-pressed', String(exploreIds.has(place.id)));
+    star.textContent = exploreIds.has(place.id) ? '★' : '☆';
+    star.addEventListener('click', () => handlersRef.current.onExploreToggle(place.id));
+    titleRow.append(title, star);
+    header.append(eyebrow, titleRow);
+    if (starFeedback?.id === place.id) {
+      const feedback = document.createElement('small');
+      feedback.className='cc-star-feedback'; feedback.setAttribute('role','status');
+      feedback.textContent=starFeedback.added ? 'Added to Places I Want to Visit' : 'Removed from Places I Want to Visit';
+      header.append(feedback);
+    }
     popup.append(header);
 
     const urls: string[] = [];
@@ -417,7 +481,7 @@ export default function MapCanvas({
     } else {
       const empty = document.createElement('p');
       empty.className = 'pin-popup__empty';
-      empty.textContent = 'No memories here yet. Your story could start here.';
+      empty.textContent = visitedIds.has(place.id) ? 'You have checked off this place. Add a memory whenever you like.' : 'No memories here yet. Your story could start here.';
       popup.append(empty);
     }
 
@@ -439,11 +503,6 @@ export default function MapCanvas({
     navigate.textContent = '↗ Directions';
     navigate.addEventListener('click', () => handlersRef.current.onDirections(place.id));
     actions.append(navigate);
-    const wishlist = document.createElement('button');
-    wishlist.type='button'; wishlist.className='pin-popup__wishlist';
-    wishlist.textContent=exploreIds.has(place.id) ? '✓ In Places to Go' : '＋ Add to Places to Go';
-    wishlist.addEventListener('click',()=>handlersRef.current.onExploreToggle(place.id));
-    actions.append(wishlist);
     popup.append(actions);
 
     // M5.2: selected-place previews are map-relative DOM overlays, not
@@ -497,7 +556,7 @@ export default function MapCanvas({
       if (popupRef.current === host) popupRef.current = null;
       urls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [selectedPlaceId, places, memories, photos, draftCoords, exploreIds]);
+  }, [selectedPlaceId, places, memories, photos, draftCoords, exploreIds, visitedIds, starFeedback]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -662,6 +721,7 @@ export default function MapCanvas({
 
   return <>
     <div ref={rootRef} className={`map-canvas${placing || choosingRouteStart ? ' map-canvas--placing' : ''}`} aria-label="Interactive Western University campus map" />
+    <div className="cc-map-attribution">Map: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> · <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a></div>
     {draftHost && draftEditor && createPortal(draftEditor, draftHost)}
   </>;
 }

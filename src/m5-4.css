@@ -1,0 +1,77 @@
+/* Campus Capsule M5.4 — functional UX completion; M5.5 owns capsule artwork. */
+/* Places I Want to Visit, distinct from the public "Places to Go" suggestions. */
+.map-tools{gap:7px;flex-wrap:wrap;align-items:center}
+.cc-wishlist-toggle{min-height:40px;display:inline-flex;align-items:center;gap:6px;border:1px solid #bfcbf6;border-radius:12px;background:#fffefa;color:#3154b2;padding:9px 11px;font-size:12px;font-weight:750;box-shadow:0 3px 14px #22334b10;white-space:nowrap}
+.cc-wishlist-toggle.is-active,.cc-wishlist-toggle:hover{background:#e8edff;border-color:#365ccb}
+.cc-wishlist-toggle span{color:#6073a6}
+.cc-wishlist-panel{width:100%;margin-top:8px;max-height:min(48dvh,420px);display:flex;flex-direction:column;min-height:0;background:var(--cc-surface);border:1px solid #d1d9ed;border-radius:16px;box-shadow:var(--cc-shadow-float);padding:14px}
+.cc-wishlist-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cc-wishlist-heading h2{margin:0;display:flex;gap:7px;align-items:center;font-size:14px;font-weight:800;color:#3154b2}
+.cc-wishlist-heading button,.cc-wishlist-remove{border:0;background:transparent;color:#65768c;border-radius:9px;display:grid;place-items:center;flex:none;width:33px;height:33px}
+.cc-wishlist-panel>p{font-size:11px;color:var(--cc-muted);margin:3px 0 12px;line-height:1.45}
+.cc-wishlist-list{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.cc-wishlist-row{display:flex;align-items:center;border-top:1px solid #ede6dd;gap:4px;min-width:0}
+.cc-wishlist-row>button:first-child{flex:1;min-width:0;border:0;background:none;display:flex;align-items:center;gap:9px;color:var(--cc-ink);font-size:12px;font-weight:650;text-align:left;padding:11px 3px}
+.cc-wishlist-row>button:first-child svg:first-child{color:#365ccb;flex:none}
+.cc-wishlist-row>button:first-child span{flex:1;min-width:0;overflow-wrap:break-word}
+.cc-wishlist-row>button:first-child:hover,.cc-wishlist-remove:hover{background:#f4f6ff}
+.cc-wishlist-empty{padding:14px 5px;color:var(--cc-muted);font-size:12px;line-height:1.5}
+/* M5.3.1 row hotfix: never let the star button consume the whole row. */
+.explore-discovery__list .explore-row__save{flex:0 0 36px!important;width:36px!important;max-width:36px!important;padding:0!important}
+.explore-discovery__list .explore-row__place{flex:1 1 0!important;width:auto!important;min-width:0!important}
+.explore-discovery__list .explore-row__place span{overflow-wrap:break-word;word-break:normal;hyphens:auto;min-width:0}
+.explore-row__save{color:#365ccb}
+/* Stars override all ordinary markers. Featured destinations have soft-coral pins. */
+.capsule-pin.capsule-pin--featured:not(.capsule-pin--starred):not(.capsule-pin--memory){background:#f1a089;opacity:1}
+.capsule-pin.capsule-pin--featured:not(.capsule-pin--starred):not(.capsule-pin--memory) .pin-dot{background:#b94f3d}
+.capsule-pin.capsule-pin--starred{--pin-size:34px!important;background:#4868ca!important;border-color:#fff!important;color:#fff!important;opacity:1!important;filter:drop-shadow(0 3px 5px #2d4e8054)}
+.capsule-pin--starred>span{font-size:17px;line-height:1}
+.pin-popup__wishlist{background:#eaf0ff!important;color:#2a4ba7!important;border-color:#9bafe7!important;box-shadow:none!important}
+.capsule-place-preview .pin-popup__eyebrow{color:#2a4ba7}
+.cc-saved-label{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:800;color:#365ccb;margin:8px 0 4px}
+/* The route panel is now an honest three-region panel, no sticky siblings. */
+.route-panel.cc-route-panel{overflow:hidden!important;display:flex;flex-direction:column;min-height:0;box-sizing:border-box;padding:0;max-height:min(63dvh,490px)}
+.cc-route-panel .route-panel__header{flex:0 0 auto;padding:16px 17px 12px;background:var(--cc-surface);border-bottom:1px solid #ece4da}
+.cc-route-scroll{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:4px 18px 15px;scrollbar-gutter:stable}
+.cc-route-scroll h3{margin:10px 0 10px}
+.cc-route-explain{max-width:30ch}
+.cc-route-footer{flex:0 0 auto;padding:12px 18px 15px;border-top:1px solid #ece4da;background:var(--cc-surface)}
+.cc-route-footer .route-panel__choices{margin:0 0 8px}
+.cc-route-footer .route-panel__disclaimer{font-size:10px;line-height:1.45;margin:4px 0 0;color:var(--cc-muted)}
+/* Low-friction on-map help. Opening the app is never gated. */
+.cc-tutorial{position:absolute;z-index:22;bottom:93px;right:24px;width:min(342px,calc(100% - 32px));background:#fffefa;border:1px solid #e4d5c2;border-radius:19px;padding:19px;box-shadow:0 13px 45px #172e4666}
+.cc-tutorial-progress{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:#b64a32;font-weight:850}
+.cc-tutorial h2{font:650 23px/1.18 'Fraunces',serif;margin:8px 0;color:var(--cc-ink)}
+.cc-tutorial p{font-size:13px;color:var(--cc-muted);line-height:1.55;margin:0 0 16px}
+.cc-tutorial>div:last-child{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.cc-tutorial>div:last-child>button:first-child{background:transparent;border:0;color:var(--cc-muted);padding:10px}
+.cc-tutorial .button-primary{min-height:38px;padding:9px 15px;font-size:12px}
+/* Small info/feedback surface, not a new nav tab. */
+.cc-info-trigger{cursor:pointer;flex:none}
+.capsule-footer button{background:transparent;border:0;color:#365ccb;text-decoration:underline;text-underline-offset:3px;font-size:11px;margin-left:8px}
+.cc-modal-layer{position:fixed;inset:0;z-index:74;display:grid;place-items:center;padding:18px;background:#192b3a94}
+.cc-about-modal{position:relative;width:min(450px,100%);max-height:min(88dvh,760px);overflow-y:auto;overscroll-behavior:contain;border-radius:22px;border:1px solid var(--cc-outline);background:#fffcf6;padding:28px;box-shadow:0 20px 80px #132a3c55;display:flex;flex-direction:column;gap:11px}
+.cc-about-modal h2{font:650 31px/1.14 'Fraunces',serif;color:var(--cc-ink);margin:0}
+.cc-about-modal p{font-size:13px;line-height:1.6;color:var(--cc-muted);margin:0}
+.cc-about-modal .cc-built{margin:3px 0 12px}
+.cc-about-modal .cc-built a{color:#365ccb;text-decoration:underline;text-underline-offset:3px}
+.cc-dialog-x{position:absolute;right:14px;top:14px;border:0;background:#f5eadc;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--cc-ink)}
+.cc-about-action{display:flex;gap:9px;align-items:center;text-align:left;border:1px solid var(--cc-outline);background:#fffefa;padding:12px 14px;border-radius:11px;color:var(--cc-ink);font-size:13px;font-weight:750}
+.cc-about-action:hover{background:#fff1e5}
+.cc-feedback-options{display:flex;gap:7px;margin:5px 0}
+.cc-feedback-options button{border:1px solid #e4d8ca;border-radius:10px;padding:9px 11px;background:#fffefa;color:var(--cc-ink);font-size:12px;font-weight:700}
+.cc-feedback-options button.is-active{border-color:#365ccb;background:#eaf0ff;color:#294dad}
+.cc-feedback-modal label{font-size:12px;font-weight:800;display:flex;flex-direction:column;gap:6px;color:var(--cc-ink)}
+.cc-feedback-modal input,.cc-feedback-modal textarea{width:100%;padding:11px 12px;border-radius:11px;border:1px solid #dbcabc;background:#fff;color:var(--cc-ink);font-weight:450;resize:vertical}
+.cc-feedback-submit{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:11px;background:var(--cc-coral-action);color:white!important;min-height:43px;text-decoration:none;font-size:12px;font-weight:800;padding:12px 14px;margin-top:6px}
+.cc-feedback-modal small{font-size:11px;color:var(--cc-muted);line-height:1.5}
+@media(max-width:700px){
+  .map-tools{gap:6px}
+  .cc-wishlist-toggle,.explore-toggle{font-size:11px;padding:9px 10px;min-height:39px}
+  .cc-wishlist-panel{max-height:min(32dvh,245px)}
+  .cc-route-panel.route-panel{top:140px;left:12px;right:12px;width:auto;max-height:min(48dvh,430px)}
+  .cc-tutorial{right:12px;bottom:18px;width:min(350px,calc(100% - 24px))}
+  .cc-about-modal{padding:24px 20px}
+}
+@media(max-height:680px){.cc-route-panel.route-panel{max-height:46dvh}.cc-wishlist-panel{max-height:25dvh}.cc-tutorial{bottom:12px}}
+@media(prefers-reduced-motion:reduce){.cc-tutorial,.cc-modal-layer{animation:none!important}}

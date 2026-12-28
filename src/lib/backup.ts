@@ -1,6 +1,5 @@
 import { db } from './db';
-import { LANDMARKS } from './places';
-import { AFFILIATES } from './explorationCatalog';
+import { PERMANENT_PLACES } from './explorationCatalog';
 import { validPartialDate } from './visits';
 import type { Memory, MemoryPhoto, Place, PlaceVisit } from './types';
 import { createZip, parseZip, MAX_BACKUP_BYTES, type ZipItem } from './zip';
@@ -64,7 +63,7 @@ function validMemory(value: unknown): value is Memory {
     optionalDate(value.eventDate) && validTime(value.createdAt) && validTime(value.updatedAt);
 }
 function validVisit(value: unknown): value is PlaceVisit {
-  return isObject(value) && validId(value.placeId) && optionalDate(value.firstDate) && optionalDate(value.lastDate) && validTime(value.updatedAt);
+  return isObject(value) && validId(value.placeId) && optionalDate(value.firstDate) && optionalDate(value.lastDate) && (value.visited === undefined || typeof value.visited === 'boolean') && validTime(value.updatedAt);
 }
 function validPhotoInfo(value: unknown): value is PhotoInfo {
   if (!isObject(value)) return false;
@@ -133,7 +132,7 @@ export async function inspectBackup(file: File): Promise<PreparedBackup> {
   uniqueBy(manifest.explorePlaces ?? [], item => item.id, 'exploration place');
   uniqueBy(manifest.photos, item => item.id, 'photo');
   uniqueBy(manifest.photos, item => item.path, 'photo file');
-  const knownPlaces = new Set([...LANDMARKS.map(p => p.id), ...AFFILIATES.map(p => p.id), ...manifest.places.map(p => p.id)]);
+  const knownPlaces = new Set([...PERMANENT_PLACES.map(p => p.id), ...manifest.places.map(p => p.id)]);
   const memoryIds = new Set(manifest.memories.map(m => m.id));
   assert(manifest.memories.every(m => knownPlaces.has(m.placeId)), 'one or more memories reference missing places');
   assert(manifest.visits.every(v => knownPlaces.has(v.placeId)), 'one or more visit dates reference missing places');

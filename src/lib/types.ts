@@ -30,5 +30,5 @@ export type MemoryPhoto = {
 export type MapMode = 'memories' | 'explore';
 export type Tab = 'map' | 'capsule';
 
-/** User-entered visit dates; logging a memory, not these fields, marks exploration. */
-export type PlaceVisit = { placeId: string; firstDate?: string; lastDate?: string; updatedAt: string };
+/** Visiting without writing a memory is a valid exploration check-in. */
+export type PlaceVisit = { placeId: string; firstDate?: string; lastDate?: string; visited?: boolean; updatedAt: string };

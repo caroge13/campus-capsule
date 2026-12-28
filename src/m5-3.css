@@ -92,3 +92,24 @@
 @media(prefers-reduced-motion:reduce){.cc-capsule-reveal *, .cc-capsule-reveal *::before,.cc-capsule-reveal *::after{animation:none!important;transition:none!important}.cc-scroll-paper{transform:none!important;opacity:1!important}.cc-scroll-interior{opacity:1!important}.cc-capsule-art{display:none!important}}
 /* Keep scroll roller ends within phone viewport. */
 @media(max-width:700px){.cc-scroll-roller{margin-left:0;margin-right:0}.cc-capsule-reveal{overflow-x:clip}}
+
+/* M5.3.1: Keep the save button at icon width rather than inheriting
+   the full-width rule for generic discovery-list buttons. */
+.explore-discovery__list .explore-row__place {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  justify-content: space-between;
+}
+.explore-discovery__list .explore-row__place > span {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.explore-discovery__list .explore-row__save {
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+  padding: 0;
+  justify-content: center;
+}

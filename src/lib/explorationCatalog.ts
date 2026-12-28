@@ -11,14 +11,21 @@ export const AFFILIATES: Place[] = [
 export const ICONIC_EATERIES: Place[] = [
   { id: 'western-grad-club', name: 'The Grad Club', lat: 43.010308, lng: -81.274275, kind: 'secondary', category: 'Campus eatery' },
   { id: 'western-lucys', name: "Lucy's Grab & Go", lat: 43.007965, lng: -81.274369, kind: 'secondary', category: 'Campus eatery' },
+  { id: 'western-spoke', name: 'The Spoke', lat: 43.00876, lng: -81.27618, kind: 'secondary', category: 'Campus eatery' },
+  { id: 'western-wave', name: 'The Wave', lat: 43.00887, lng: -81.27612, kind: 'secondary', category: 'Campus eatery' },
 ];
-export const PERMANENT_PLACES = [...LANDMARKS, ...AFFILIATES, ...ICONIC_EATERIES];
+export const CULTURAL_DESTINATIONS: Place[] = [
+  {id: 'western-cronyn', name: 'Cronyn Observatory', lat: 43.005583, lng: -81.275236, kind: 'secondary', category: 'Campus spot'},
+];
+export const FEATURED_PIN_PLACES: Place[] = [...AFFILIATES, ...ICONIC_EATERIES, ...CULTURAL_DESTINATIONS];
+export const FEATURED_PIN_IDS = new Set(FEATURED_PIN_PLACES.map(place => place.id));
+export const PERMANENT_PLACES = [...LANDMARKS, ...FEATURED_PIN_PLACES];
 
 const excludedWords = /\b(fowler\s+kennedy|sports\s+medicine|parking|parkade|car\s+park|garage|bus\s+stop|bus\s+station|transit\s+stop|shuttle\s+stop|bus\s+terminal|road|street|avenue|drive|highway|lane)\b/i;
 const excludedCampusAffiliates = /\b(kings?|king’s|huron|brescia)\b/i;
 const westernResidence = /\b(ontario|essex|elgin|delaware|perth|lambton|london|medway|sydenham|saugeen[\s-]?maitland|clare|bayfield|alumni)\s+hall\b/i;
 const nonWesternResidence = /\b(dorm(?:itory)?|residence|townhouses?|student\s+housing|alumni\s+court|brough\s+house|south\s+hall|hellmuth\s+hall|burnlea\s+hall|labatt\s+hall|lenardon\s+hall)\b/i;
-const iconicEateries = /\b(grad(?:uate)?\s*club|lucy'?s)\b/i;
+const iconicEateries = /\b(grad(?:uate)?\s*club|lucy'?s|the\s+spoke|the\s+wave)\b/i;
 export function isExploreEligible(place: Pick<Place,'name'|'category'> & { tags?: Record<string,string> }): boolean {
   const name = place.name.trim();
   if (name.length < 3 || excludedWords.test(name)) return false;
