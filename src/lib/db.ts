@@ -1,10 +1,11 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Memory, MemoryPhoto, Place } from './types';
+import type { Memory, MemoryPhoto, Place, PlaceVisit } from './types';
 
 const db = new Dexie('campus-capsule-v1') as Dexie & {
   customPlaces: EntityTable<Place, 'id'>;
   memories: EntityTable<Memory, 'id'>;
   photos: EntityTable<MemoryPhoto, 'id'>;
+  placeVisits: EntityTable<PlaceVisit, 'placeId'>;
 };
 
 // Keep original M1 database name and v1 schema. v2 adds a photo store;
@@ -17,6 +18,14 @@ db.version(2).stores({
   customPlaces: 'id, name',
   memories: 'id, placeId, eventDate, createdAt',
   photos: 'id, memoryId, order',
+});
+
+// v3 adds optional place-level first/last visit dates without touching memories/photos.
+db.version(3).stores({
+  customPlaces: 'id, name',
+  memories: 'id, placeId, eventDate, createdAt',
+  photos: 'id, memoryId, order',
+  placeVisits: 'placeId',
 });
 
 export { db };
@@ -40,3 +49,8 @@ export const shortDate = (value?: string) => {
   }
   return 'Date not added';
 };
+
+/** Map preview order is when the memory was logged, not when it happened. */
+export const memoriesLoggedAt = (placeId: string, memories: Memory[]) =>
+  memories.filter(memory => memory.placeId === placeId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));

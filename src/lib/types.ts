@@ -3,7 +3,7 @@ export type Coordinates = { lng: number; lat: number };
 export type Place = Coordinates & {
   id: string;
   name: string;
-  kind: 'landmark' | 'custom';
+  kind: 'landmark' | 'custom' | 'secondary';
   category?: string;
 };
 
@@ -29,3 +29,6 @@ export type MemoryPhoto = {
 
 export type MapMode = 'memories' | 'explore';
 export type Tab = 'map' | 'capsule';
+
+/** User-entered visit dates; logging a memory, not these fields, marks exploration. */
+export type PlaceVisit = { placeId: string; firstDate?: string; lastDate?: string; updatedAt: string };

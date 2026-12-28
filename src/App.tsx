@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
-  Plus, Search, Sparkles, Trash2, X, ImagePlus,
+  Plus, Search, Sparkles, Trash2, X, ImagePlus, Navigation2, LocateFixed, Footprints, ChevronDown, ChevronUp, RefreshCw,
 } from 'lucide-react';
 import MapCanvas from './components/MapCanvas';
+import { VisitDates } from './components/VisitDates';
+import { getWalkingRoute, walkingDistance, walkingTime, type WalkingRoute } from './lib/routing';
+import { WESTERN } from './lib/places';
 import { MemoryPhotos, PhotoLightbox, usePhotoUrls } from './components/MemoryPhotos';
 import { MAX_PHOTOS_PER_MEMORY, preparePhoto, type PreparedPhoto } from './lib/photos';
 import { db, memoriesFor, shortDate } from './lib/db';
@@ -26,10 +29,19 @@ function todayDate() {
 }
 
 export default function App() {
+  const [activeLabelPlace, setActiveLabelPlace] = useState<Place | null>(null);
   const customPlaces = useLiveQuery(() => db.customPlaces.toArray(), [], []) ?? [];
   const memories = useLiveQuery(() => db.memories.toArray(), [], []) ?? [];
   const photos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
-  const places = useMemo(() => [...LANDMARKS, ...customPlaces], [customPlaces]);
+  const visits = useLiveQuery(() => db.placeVisits.toArray(), [], []) ?? [];
+  const visitsByPlace = useMemo(() => new Map(visits.map(item => [item.placeId, item])), [visits]);
+  // A map label exists in React immediately when selected, but is only
+  // written to IndexedDB if someone actually saves a memory there.
+  const places = useMemo(() => {
+    const saved = [...LANDMARKS, ...customPlaces];
+    return activeLabelPlace && !saved.some(p => p.id === activeLabelPlace.id)
+      ? [...saved, activeLabelPlace] : saved;
+  }, [customPlaces, activeLabelPlace]);
   const placeLookup = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const visitedIds = useMemo(() => new Set(memories.map((memory) => memory.placeId)), [memories]);
   const visitedLandmarks = LANDMARKS.filter((p) => visitedIds.has(p.id)).length;
@@ -41,6 +53,20 @@ export default function App() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [placing, setPlacing] = useState(false);
   const [query, setQuery] = useState('');
+  const [focusTarget, setFocusTarget] = useState<Coordinates | null>(null);
+  const [showExploreList, setShowExploreList] = useState(true);
+  const [routeTargetId, setRouteTargetId] = useState<string | null>(null);
+  const [routeStart, setRouteStart] = useState<Coordinates | null>(null);
+  const [routeFromGps, setRouteFromGps] = useState(false);
+  const [liveGps, setLiveGps] = useState<Coordinates | null>(null);
+  const [choosingStart, setChoosingStart] = useState(false);
+  const [routeResult, setRouteResult] = useState<WalkingRoute | null>(null);
+  const [routeBusy, setRouteBusy] = useState(false);
+  const [routeRequestVersion, setRouteRequestVersion] = useState(0);
+  const [routeError, setRouteError] = useState('');
+  const routeTarget = routeTargetId ? places.find(place => place.id === routeTargetId) : undefined;
+  const unvisitedLandmarks = LANDMARKS.filter(place => !visitedIds.has(place.id));
+
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [lightbox, setLightbox] = useState<{ photos: MemoryPhoto[]; index: number } | null>(null);
@@ -52,6 +78,15 @@ export default function App() {
   const sortedMemories = useMemo(() => [...memories].sort((a, b) =>
     (b.eventDate || b.createdAt).localeCompare(a.eventDate || a.createdAt)), [memories]);
 
+  const selectLabel = (place: Place) => {
+    if (place.kind === 'secondary') setActiveLabelPlace(place);
+    setSelectedPlaceId(place.id);
+    if (placing) {
+      setEditor({ placeId: place.id });
+      setError(null);
+    }
+    setPlacing(false);
+  };
   const selectPlace = (id: string) => {
     setSelectedPlaceId(id);
     setPlacing(false);
@@ -74,7 +109,104 @@ export default function App() {
     setPlacing(false);
     setEditor({ coords });
   };
+  const explorePlace = (place: Place) => {
+    setSelectedPlaceId(place.id);
+    setFocusTarget({ lng: place.lng, lat: place.lat });
+    setShowExploreList(false);
+  };
+  const closeRoute = () => {
+    setRouteTargetId(null);
+    setRouteStart(null);
+    setLiveGps(null);
+    setRouteFromGps(false);
+    setRouteResult(null);
+    setRouteError('');
+    setChoosingStart(false);
+  };
+  const beginDirections = (id: string) => {
+    setTab('map');
+    setInspectedPlaceId(null);
+    setSelectedPlaceId(null);
+    setEditor(null);
+    setPlacing(false);
+    setRouteTargetId(id);
+    setRouteStart(null);
+    setRouteFromGps(false);
+    setLiveGps(null);
+    setChoosingStart(false);
+    setRouteResult(null);
+    setRouteError('');
+    const target = placeLookup.get(id);
+    if (target) setFocusTarget({ lng: target.lng, lat: target.lat });
+  };
+  const campusPoint = (coords: Coordinates) => {
+    // The map is campus-limited; avoid asking a demo service to route from Vancouver to London.
+    const [[west, south], [east, north]] = WESTERN.bounds;
+    return coords.lng >= west - .015 && coords.lng <= east + .015 &&
+      coords.lat >= south - .015 && coords.lat <= north + .015;
+  };
+  const useMyLocation = () => {
+    if (!navigator.geolocation) { setRouteError('Your browser does not support location access. Choose a start on the map instead.'); return; }
+    setRouteBusy(true);
+    setRouteError('');
+    navigator.geolocation.getCurrentPosition(position => {
+      const coords = { lng: position.coords.longitude, lat: position.coords.latitude };
+      setRouteBusy(false);
+      if (!campusPoint(coords)) {
+        setRouteError('You seem to be away from Western. Choose a starting point on campus for a preview route.');
+        return;
+      }
+      setRouteStart(coords);
+      setLiveGps(coords);
+      setRouteFromGps(true);
+      setChoosingStart(false);
+    }, () => {
+      setRouteBusy(false);
+      setRouteError('Location not available. Please allow access, or choose your starting point on the map.');
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
+  };
+  const chooseStart = () => {
+    setRouteError('');
+    setChoosingStart(true);
+    setRouteFromGps(false);
+    setLiveGps(null);
+    setRouteResult(null);
+    setRouteStart(null);
+  };
+  const onRouteStart = (coords: Coordinates) => {
+    setChoosingStart(false);
+    setRouteFromGps(false);
+    setLiveGps(null);
+    setRouteStart(coords);
+    setRouteError('');
+  };
+
+  useEffect(() => {
+    if (!routeTarget || !routeStart) return;
+    const controller = new AbortController();
+    setRouteBusy(true);
+    setRouteResult(null);
+    setRouteError('');
+    void getWalkingRoute(routeStart, routeTarget, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setRouteResult(result); })
+      .catch(reason => { if (!controller.signal.aborted) setRouteError(reason instanceof Error ? reason.message : 'Route unavailable.'); })
+      .finally(() => { if (!controller.signal.aborted) setRouteBusy(false); });
+    return () => controller.abort();
+  }, [routeStart?.lng, routeStart?.lat, routeTarget?.id, routeRequestVersion]);
+
+  // Only observe real GPS while the user is actively viewing directions.
+  // Moving the marker does NOT repeatedly call the routing service.
+  useEffect(() => {
+    if (!routeTargetId || !routeFromGps || !navigator.geolocation) return;
+    const watch = navigator.geolocation.watchPosition(position => {
+      const coords = { lng: position.coords.longitude, lat: position.coords.latitude };
+      if (campusPoint(coords)) setLiveGps(coords);
+    }, () => undefined, { enableHighAccuracy: true, maximumAge: 15000 });
+    return () => navigator.geolocation.clearWatch(watch);
+  }, [routeTargetId, routeFromGps]);
+
   const openCapsule = () => {
+    closeRoute();
     setTab('capsule');
     setInspectedPlaceId(null);
     setSelectedPlaceId(null);
@@ -104,6 +236,9 @@ export default function App() {
           savedPlaceId = newPlace.id;
         }
         if (!savedPlaceId) throw new Error('Choose a place first.');
+        if (activeLabelPlace?.id === savedPlaceId && activeLabelPlace.kind === 'secondary') {
+          await db.customPlaces.put(activeLabelPlace);
+        }
         await db.memories.put({
           id: memoryId,
           placeId: savedPlaceId,
@@ -175,10 +310,29 @@ export default function App() {
             mode={mapMode}
             selectedPlaceId={selectedPlaceId}
             placing={placing}
+            draftCoords={editor?.coords}
+            draftEditor={editor?.coords ? <MemoryEditor
+              key={`draft-${editor.coords.lat}-${editor.coords.lng}`}
+              editor={editor}
+              savedPhotos={[]}
+              onClose={() => { setEditor(null); setError(null); }}
+              onSave={saveMemory}
+              error={error}
+            /> : undefined}
             onSelect={selectPlace}
+            onDeselect={() => setSelectedPlaceId(null)}
+            onLabelSelect={selectLabel}
             onOpen={openPlace}
             onAdd={beginAdd}
             onProposePin={beginNewPin}
+            onDirections={beginDirections}
+            route={routeResult}
+            routeStart={routeStart}
+            routeTarget={routeTarget}
+            liveGps={routeFromGps ? liveGps : null}
+            choosingRouteStart={choosingStart}
+            onRouteStart={onRouteStart}
+            focusTarget={focusTarget}
           />
           <header className="top-overlay">
             <div className="brand-line">
@@ -200,9 +354,9 @@ export default function App() {
               {query && (
                 <div className="search-results">
                   {matchedPlaces.length ? matchedPlaces.map((place) => (
-                    <button key={place.id} onClick={() => { selectPlace(place.id); setQuery(''); }}>
+                    <button key={place.id} onClick={() => { selectPlace(place.id); setFocusTarget({ lng: place.lng, lat: place.lat }); setQuery(''); }}>
                       <MapPin size={16} />
-                      <span>{place.name}<small>{place.kind === 'custom' ? 'Your place' : place.category}</small></span>
+                      <span>{place.name}<small>{place.kind === 'custom' ? 'Your place' : place.kind === 'secondary' ? 'Campus location' : place.category}</small></span>
                       <ArrowRight size={15} />
                     </button>
                   )) : <div className="no-results">No matching places yet.</div>}
@@ -213,11 +367,48 @@ export default function App() {
               <button
                 className={`explore-toggle ${mapMode === 'explore' ? 'active' : ''}`}
                 aria-pressed={mapMode === 'explore'}
-                onClick={() => setMapMode((current) => current === 'explore' ? 'memories' : 'explore')}
+                onClick={() => { setMapMode((current) => current === 'explore' ? 'memories' : 'explore'); setShowExploreList(true); }}
               ><Compass size={15} /> Explore campus</button>
               {mapMode === 'explore' && <span className="explore-count">{visitedLandmarks}/{LANDMARKS.length} explored</span>}
             </div>
+            {mapMode === 'explore' && <section className="explore-discovery" aria-label="Campus places to explore">
+              <button className="explore-discovery__toggle" aria-expanded={showExploreList} onClick={() => setShowExploreList(value => !value)}>
+                <span><strong>Places to go</strong> · {unvisitedLandmarks.length} left to discover</span>
+                {showExploreList ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
+              {showExploreList && <div className="explore-discovery__list">
+                {unvisitedLandmarks.length ? unvisitedLandmarks.map(place => <button key={place.id} onClick={() => explorePlace(place)}><span>{place.name}</span><ArrowRight size={15} /></button>) : <p>You've explored every featured place! More memories await. ✳</p>}
+              </div>}
+            </section>}
           </header>
+
+          {routeTarget && <section className="route-panel" aria-label="Campus walking directions">
+            <div className="route-panel__header"><span><Footprints size={17} /> Walking directions</span><button aria-label="Close directions" onClick={closeRoute}><X size={18} /></button></div>
+            <h3>{routeTarget.name}</h3>
+            {!routeStart ? <>
+              <p>Where are you starting?</p>
+              <div className="route-panel__choices">
+                <button onClick={useMyLocation} disabled={routeBusy}><LocateFixed size={16} /> {routeBusy ? 'Locating…' : 'My location'}</button>
+                <button className={choosingStart ? 'is-active' : ''} onClick={chooseStart}><MapPin size={15} /> Pick on map</button>
+              </div>
+              {choosingStart && <p className="route-panel__tip">Tap a starting spot on the map. We’ll keep the route here.</p>}
+            </> : <>
+              {routeBusy && <p role="status">Finding a campus walking route…</p>}
+              {routeResult && <>
+                <p className="route-panel__summary"><strong>{walkingTime(routeResult.durationSeconds)}</strong><span>· {walkingDistance(routeResult.distanceMeters)}</span></p>
+                <details className="route-panel__steps"><summary>Walking steps ({routeResult.instructions.length})</summary><ol>{routeResult.instructions.map((instruction, index) => <li key={`${index}-${instruction}`}>{instruction}</li>)}</ol></details>
+              </>}
+              <div className="route-panel__choices">
+                <button onClick={chooseStart}>Change start</button>
+                {routeFromGps && <button onClick={() => { if (liveGps) { setRouteStart({ ...liveGps }); setRouteRequestVersion(v => v + 1); } }} disabled={!liveGps || routeBusy}><RefreshCw size={14} /> Update route</button>}
+                {!routeFromGps && <button onClick={() => setRouteRequestVersion(v => v + 1)} disabled={routeBusy}><RefreshCw size={14} /> Retry</button>}
+              </div>
+            </>}
+            {routeError && <p className="route-panel__error" role="alert">{routeError}</p>}
+            <p className="route-panel__disclaimer">Walking routes are approximate. Follow signs, closures and accessible pathways on campus.</p>
+          </section>}
+
+          {choosingStart && <div className="route-pick-banner" role="status">Tap the map to choose where your walk starts.</div>}
 
           {placing && (
             <div className="placing-banner" role="status">
@@ -226,7 +417,7 @@ export default function App() {
             </div>
           )}
 
-          <div className="map-bottom-controls">
+          <div className={`map-bottom-controls${routeTarget ? ' map-bottom-controls--hidden' : ''}`}>
             {memories.length === 0 && !placing && <p className="hello-note">Every place has a story. <span>Start with yours.</span></p>}
             <button className={`primary-add ${placing ? 'primary-add--cancel' : ''}`} onClick={() => { setPlacing((value) => !value); setSelectedPlaceId(null); }}>
               {placing ? <X size={18} /> : <Plus size={18} />}
@@ -250,13 +441,12 @@ export default function App() {
             </div>
             {sortedMemories.length ? (
               <div className="memory-list">
-                {sortedMemories.map((memory, index) => {
+                {sortedMemories.map((memory) => {
                   const place = placeLookup.get(memory.placeId);
                   return (
                     <article className="memory-card" key={memory.id}>
                       <div className="memory-card__top">
-                        <span className="memory-card__number">No. {String(sortedMemories.length - index).padStart(2, '0')}</span>
-                        <span className="memory-card__date">{memory.eventDate ? shortDate(memory.eventDate) : 'Date not added'}</span>
+                        <span className="memory-card__date">{memory.eventDate ? shortDate(memory.eventDate) : 'A moment remembered'}</span>
                       </div>
                       <MemoryPhotos photos={photosFor(memory.id, photos)} mode="card" onOpen={(items, index) => setLightbox({ photos: items, index })} />
                       <p className="memory-card__text">{memory.text}</p>
@@ -290,11 +480,18 @@ export default function App() {
         <div className="sheet-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) setInspectedPlaceId(null); }}>
           <section className="place-sheet" role="dialog" aria-modal="true" aria-label={`Memories at ${inspected.name}`}>
             <div className="sheet-handle" />
-            <button className="sheet-close" aria-label="Close place details" onClick={() => setInspectedPlaceId(null)}><X size={19} /></button>
-            <div className="sheet-kicker"><MapPin size={15} /> {inspected.kind === 'custom' ? 'Your special spot' : inspected.category}</div>
-            <h2>{inspected.name}</h2>
-            <p className="sheet-summary">{memoryCount(inspected.id, memories)} {memoryCount(inspected.id, memories) === 1 ? 'memory' : 'memories'} here</p>
-            <div className="sheet-entry-list">
+            <header className="place-sheet__header">
+              <button className="sheet-close" aria-label="Close place details" onClick={() => setInspectedPlaceId(null)}><X size={19} /></button>
+              <div className="sheet-kicker"><MapPin size={15} /> {inspected.kind === 'custom' ? 'Your special spot' : inspected.kind === 'secondary' ? 'Campus location' : inspected.category}</div>
+              <h2>{inspected.name}</h2>
+              <p className="sheet-summary">{memoryCount(inspected.id, memories)} {memoryCount(inspected.id, memories) === 1 ? 'memory' : 'memories'} here</p>
+            </header>
+            <div className="sheet-entry-list" tabIndex={0} aria-label={`Memories at ${inspected.name}, scroll to read`}>
+              {memoryCount(inspected.id, memories) > 0 && <VisitDates key={inspected.id} visit={visitsByPlace.get(inspected.id)} onSave={async (first, last) => {
+                if (!first && !last) await db.placeVisits.delete(inspected.id);
+                else await db.placeVisits.put({ placeId: inspected.id, firstDate: first || undefined, lastDate: last || undefined, updatedAt: new Date().toISOString() });
+                setToast('Visit dates saved ♡');
+              }} />}
               {memoriesFor(inspected.id, memories).length ? memoriesFor(inspected.id, memories).map((memory) => (
                 <article className="sheet-entry" key={memory.id}>
                   <div className="sheet-entry__date">{memory.eventDate ? shortDate(memory.eventDate) : 'A memory worth keeping'}</div>
@@ -307,14 +504,17 @@ export default function App() {
                 </article>
               )) : <div className="sheet-empty">Nothing written here yet. Want to be the first?</div>}
             </div>
-            <button className="button-primary sheet-add" onClick={() => beginAdd(inspected.id)}><Plus size={17} /> Add a memory</button>
-            {inspected.kind === 'custom' && memoryCount(inspected.id, memories) === 0 && (
-              <button className="text-link" onClick={() => void deleteEmptyCustomPlace(inspected)}>Remove empty custom pin</button>
-            )}
+            <footer className="place-sheet__footer">
+              <button className="button-primary sheet-add" onClick={() => beginAdd(inspected.id)}><Plus size={17} /> Add a memory</button>
+              <button className="sheet-directions" onClick={() => beginDirections(inspected.id)}><Navigation2 size={16} /> Walking directions</button>
+              {inspected.kind === 'custom' && memoryCount(inspected.id, memories) === 0 && (
+                <button className="text-link" onClick={() => void deleteEmptyCustomPlace(inspected)}>Remove empty custom pin</button>
+              )}
+            </footer>
           </section>
         </div>
       )}
-      {editor && <MemoryEditor
+      {editor && !editor.coords && <MemoryEditor
         key={editor.memory?.id || editor.placeId || 'new-pin'}
         editor={editor}
         place={editor.placeId ? placeLookup.get(editor.placeId) : undefined}
@@ -389,9 +589,8 @@ function MemoryEditor({ editor, place, savedPhotos, onClose, onSave, error }: {
     try { await onSave({ text, date: date || undefined, placeName, newPhotos, removedPhotoIds }); }
     finally { setSaving(false); }
   }
-  return (
-    <div className="editor-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <form className="editor-card" role="dialog" aria-modal="true" aria-label="Memory editor" onSubmit={submit}>
+  const form = (
+      <form className={`editor-card${isNewCustom ? ' editor-card--anchored' : ''}`} role="dialog" aria-modal={!isNewCustom} aria-label="Memory editor" onSubmit={submit}>
         <div className="editor-heading"><span className="form-eyebrow"><Sparkles size={15} /> Keep this little moment</span><button type="button" onClick={onClose} aria-label="Close editor"><X size={20} /></button></div>
         <h2>{editor.memory ? 'Edit your memory' : 'A memory happened here?'}</h2>
         <p className="form-subtitle">A couple words or a whole story. It's yours to tell.</p>
@@ -438,6 +637,10 @@ function MemoryEditor({ editor, place, savedPhotos, onClose, onSave, error }: {
         {error && <div className="form-error" role="alert">{error}</div>}
         <div className="editor-buttons"><button type="button" className="button-secondary" onClick={onClose}><ArrowLeft size={16} /> Back</button><button type="submit" className="button-primary" disabled={!text.trim() || saving || processing}><Check size={17} /> {saving ? 'Saving…' : editor.memory ? 'Save changes' : 'Save memory'}</button></div>
       </form>
+  );
+  return isNewCustom ? form : (
+    <div className="editor-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      {form}
     </div>
   );
 }

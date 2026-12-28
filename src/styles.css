@@ -101,3 +101,135 @@
 @media(max-width:700px){.memory-photos--card{height:210px;}.editor-photo-grid{grid-template-columns:repeat(4,minmax(0,1fr));}.memory-toast{bottom:calc(92px + env(safe-area-inset-bottom,0px));}.lightbox-content>img{max-height:calc(100dvh - 160px);}}
 @media(max-width:370px){.editor-photo-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media(prefers-reduced-motion:reduce){.photo-thumb img{transition:none;}}
+
+/* M3A — compact stacked previews; the memories scroll, not the map. */
+.pin-popup--stack{display:flex;flex-direction:column;min-height:0;max-height:min(420px,65dvh)}
+.pin-popup__header{flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid #f0e4da}
+.pin-popup__header h3{margin-bottom:2px}
+.pin-popup__memories{min-height:0;max-height:300px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#dbc1b0 transparent;padding-right:3px}
+.pin-popup__memory{padding:12px 0 13px;border-bottom:1px solid #f0e8e0}
+.pin-popup__memory:last-child{border-bottom:0}
+.pin-popup__memory-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#788591;font-weight:700;font-size:10px;margin-bottom:7px}
+.pin-popup__latest{font-size:9px;font-weight:800;color:#b95439;background:#fff0e8;border-radius:5px;padding:3px 5px}
+.pin-popup__memory .pin-popup__photo{height:92px;margin:3px 0 8px}
+.pin-popup__memory .pin-popup__excerpt{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.pin-popup--stack .pin-popup__actions{flex:0 0 auto;padding-top:11px;margin-top:0;border-top:1px solid #f0e4da}
+.pin-popup--stack .pin-popup__actions button{white-space:normal}
+
+/* M3A — the place viewer has a fixed heading and action area. */
+.place-sheet{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.place-sheet__header{position:relative;flex:0 0 auto;padding:48px 30px 19px;border-bottom:1px solid #ede1d6;background:#fffbf5}
+.place-sheet__header .sheet-summary{margin:0}
+.place-sheet__header h2{margin-right:40px}
+.place-sheet .sheet-entry-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:21px 30px 25px;scrollbar-width:thin;scrollbar-color:#dbc7ba transparent}
+.place-sheet__footer{flex:0 0 auto;background:#fffbf5;border-top:1px solid #ede1d6;padding:16px 30px 25px}
+.place-sheet__footer .text-link{margin:12px auto 0}
+
+/* M3A — the unsaved geographic marker is part of the map; only its
+   inner artwork changes, never MapLibre's positional transform. */
+.capsule-marker-anchor--draft{pointer-events:none;z-index:7}
+.capsule-draft-pin{display:grid;place-items:center;width:33px;height:33px;margin-bottom:7px;background:#f7ba42;border:3px solid #fff;color:#68451e;font-size:18px;border-radius:50%;box-shadow:0 4px 12px #293b4f50;animation:draft-pulse 1.7s ease-in-out infinite}
+@keyframes draft-pulse{0%,100%{box-shadow:0 4px 12px #293b4f50,0 0 0 0 #f7ba423b}50%{box-shadow:0 4px 12px #293b4f50,0 0 0 9px #f7ba4200}}
+.maplibregl-popup.capsule-draft-popup{z-index:8}
+.capsule-draft-popup .maplibregl-popup-content{padding:0;border:1px solid #efded0;border-radius:18px;background:#fffbf5;box-shadow:0 16px 46px #1c293b52;overflow:hidden}
+.capsule-draft-popup .maplibregl-popup-tip{border-top-color:#fffbf5}
+.capsule-draft-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:#fffbf5}
+.capsule-draft-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:#fffbf5}
+.editor-card--anchored{width:100%;max-height:min(78dvh,700px);border-radius:18px;padding:22px 23px 21px;box-shadow:none;animation:none;overscroll-behavior:contain}
+.editor-card--anchored h2{font-size:27px;margin-top:12px}
+.editor-card--anchored .form-subtitle{margin-bottom:16px}
+.editor-card--anchored .form-field{margin-bottom:14px}
+.editor-card--anchored .form-field textarea{min-height:94px}
+.editor-card--anchored .editor-photo-section{margin-bottom:15px}
+.editor-card--anchored .editor-photo-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.editor-card--anchored .editor-buttons{position:sticky;bottom:-21px;z-index:2;background:#fffbf5;padding:12px 0 0;border-top:1px solid #f1e6dd}
+
+/* M3A — mobile keeps the tentative location above a short bottom sheet. */
+@media(max-width:700px){
+  .place-sheet{height:min(83dvh,710px);max-height:83dvh;padding:0;overflow:hidden}
+  .place-sheet__header{padding:39px 22px 18px}
+  .place-sheet .sheet-entry-list{padding:17px 22px 20px}
+  .place-sheet__footer{padding:13px 22px calc(19px + env(safe-area-inset-bottom,0px))}
+  .capsule-draft-mobile{position:absolute;z-index:8;bottom:0;left:0;right:0;pointer-events:auto;background:#fffbf5;border-radius:24px 24px 0 0;box-shadow:0 -7px 40px #24344440;overflow:hidden}
+  .capsule-draft-mobile .editor-card--anchored{max-height:62dvh;border-radius:24px 24px 0 0;padding:18px 22px 20px}
+  .capsule-draft-mobile .editor-card--anchored h2{font-size:25px}
+  .capsule-draft-mobile .editor-card--anchored .editor-photo-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .capsule-popup .maplibregl-popup-content{min-width:0;max-width:none}
+  .pin-popup--stack{max-height:48dvh}
+  .pin-popup__memories{max-height:170px}
+  .pin-popup__memory .pin-popup__photo{height:72px}
+}
+@media(max-height:630px) and (min-width:701px){
+  .editor-card--anchored{max-height:70dvh}
+  .pin-popup--stack{max-height:55dvh}
+}
+@media(prefers-reduced-motion:reduce){.capsule-draft-pin{animation:none}}
+.pin-popup__header{position:relative;padding-right:20px}
+.pin-popup__close{position:absolute;top:-5px;right:-4px;display:grid;place-items:center;width:27px;height:27px;border:0;border-radius:50%;background:#f8ece5;color:#637384;font-size:22px;line-height:1}
+.pin-popup__close:hover{background:#f5dcd0;color:#9e4e3e}
+
+/* M3B — exploration is a lightweight discovery mode, not a second map home. */
+.explore-discovery{width:min(365px,100%);margin-top:11px;border:1px solid #ead9ca;border-radius:17px;background:#fffcf7;box-shadow:0 9px 30px #28445924;overflow:hidden;}
+.explore-discovery__toggle{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;border:0;padding:12px 14px;background:transparent;color:#365066;text-align:left;font-size:12px;line-height:1.3;}
+.explore-discovery__toggle strong{font-weight:850;color:#d66f58;}
+.explore-discovery__list{max-height:185px;overflow-y:auto;overscroll-behavior:contain;border-top:1px solid #f1e2d8;scrollbar-width:thin;scrollbar-color:#d6bbac transparent;}
+.explore-discovery__list button{width:100%;border:0;background:transparent;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;color:#354759;font-size:12px;font-weight:650;text-align:left;border-bottom:1px solid #f5eae2;}
+.explore-discovery__list button:hover,.explore-discovery__list button:focus-visible{background:#fff0e6;}
+.explore-discovery__list button:last-child{border-bottom:0;}
+.explore-discovery__list button svg{flex:none;color:#e78b72;}
+.explore-discovery__list p{margin:0;padding:14px;font-size:12px;line-height:1.5;color:#5d7883;}
+
+/* In-app pedestrian route, including a distinct start dot and GPS indicator. */
+.route-panel{position:absolute;z-index:7;right:72px;top:25px;width:min(315px,calc(100vw - 38px));max-height:min(67dvh,530px);overflow-y:auto;overscroll-behavior:contain;padding:18px 19px 17px;background:#fffcf6;color:#283c50;border:1px solid #efded1;border-radius:19px;box-shadow:0 12px 40px #26364940;}
+.route-panel__header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#267d9f;font-size:11px;font-weight:850;letter-spacing:.015em;}
+.route-panel__header span{display:inline-flex;align-items:center;gap:8px;}
+.route-panel__header button{display:grid;place-items:center;width:29px;height:29px;border:0;background:#f8ede4;color:#566b7c;border-radius:50%;}
+.route-panel h3{font-family:inherit;line-height:1.23;font-size:21px;letter-spacing:-.6px;margin:13px 0 8px;}
+.route-panel p{margin:9px 0;color:#617688;font-size:12px;line-height:1.55;}
+.route-panel__choices{display:flex;flex-wrap:wrap;gap:7px;margin:13px 0 5px;}
+.route-panel__choices button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;min-height:39px;border:1px solid #dfdfd8;padding:8px 10px;border-radius:10px;background:#fff;color:#3d5b6c;font-size:11px;font-weight:800;white-space:nowrap;}
+.route-panel__choices button:hover,.route-panel__choices button.is-active{background:#e8f4f8;border-color:#84bdcb;color:#277f9e;}
+.route-panel__summary{display:flex;align-items:baseline;gap:8px;font-weight:700;margin:13px 0!important;}
+.route-panel__summary strong{font-size:23px;color:#24799d;letter-spacing:-.5px;}
+.route-panel__steps{border-top:1px solid #eeded2;border-bottom:1px solid #eeded2;margin:13px 0;padding:11px 0;font-size:12px;}
+.route-panel__steps summary{cursor:pointer;font-weight:800;color:#405a6c;}
+.route-panel__steps ol{margin:12px 0 0 0;padding-left:20px;max-height:160px;overflow-y:auto;overscroll-behavior:contain;}
+.route-panel__steps li{padding:0 0 9px 3px;line-height:1.5;color:#586d7c;}
+.route-panel .route-panel__error{padding:9px 10px;border-radius:9px;background:#fff0eb;color:#ab4f3c;font-size:11px;}
+.route-panel .route-panel__tip{color:#2b7692;font-weight:650;}
+.route-panel .route-panel__disclaimer{font-size:10px;color:#87939b;margin:12px 0 0;}
+.route-pick-banner{position:absolute;z-index:7;left:50%;bottom:113px;transform:translateX(-50%);max-width:calc(100% - 40px);border-radius:20px;background:#2f596f;color:white;padding:11px 17px;font-size:12px;font-weight:750;box-shadow:0 7px 26px #1d3c4f58;white-space:nowrap;pointer-events:none;}
+.map-bottom-controls--hidden{display:none;}
+.capsule-route-start{width:19px;height:19px;border-radius:50%;background:#fff;border:5px solid #297ba8;box-shadow:0 2px 8px #20354b66;pointer-events:none;}
+.capsule-live-gps{width:16px;height:16px;border-radius:50%;background:#3296d4;border:3px solid #fff;box-shadow:0 0 0 7px #3296d42d,0 3px 10px #20354b66;pointer-events:none;}
+.capsule-route-destination{display:grid;place-items:center;width:28px;height:28px;border:3px solid white;border-radius:50%;background:#f1b642;color:#543d1b;box-shadow:0 3px 12px #20354b59;font-weight:900;pointer-events:none;}
+.pin-popup__actions .pin-popup__directions{color:#267d9e;background:#e9f6fa;border:1px solid #b6dfe8;}
+
+/* Visit dates intentionally stay quiet. A memory, not a date, marks exploration. */
+.visit-module{border:1px solid #efdfd2;border-radius:16px;background:#fff8f0;padding:15px 16px;margin-bottom:20px;}
+.visit-module__heading{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.visit-module__heading h3{font-family:inherit;font-size:13px;font-weight:850;display:flex;align-items:center;gap:7px;color:#405a6a;margin:0;}
+.visit-module__heading button{display:flex;align-items:center;gap:5px;border:0;background:transparent;color:#b56a50;font-size:11px;font-weight:800;}
+.visit-module__values{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:13px;}
+.visit-module__values div{display:flex;flex-direction:column;gap:5px;}
+.visit-module__values small{font-size:10px;color:#778893;font-weight:650;}
+.visit-module__values strong{font-size:12px;color:#344b5c;font-weight:800;}
+.visit-module__empty{margin:10px 0 0;font-size:11px;line-height:1.5;color:#87939d;}
+.visit-module form{margin-top:13px;}
+.visit-date-field{display:block;margin-bottom:12px;}
+.visit-date-field>span{color:#4f6172;font-weight:800;font-size:11px;}
+.visit-date-field .date-controls{margin-top:5px;}
+.visit-date-field .date-controls select{max-width:44%;}
+.visit-module__save{display:flex;align-items:center;gap:6px;justify-content:center;background:#e6f1f5;border:1px solid #a2cedd;border-radius:10px;min-height:37px;padding:8px 14px;color:#277895;font-size:11px;font-weight:800;}
+.visit-module__error{font-size:11px;color:#b2503b;}
+.sheet-directions{border:1px solid #c5e3eb;color:#277e9f;background:#edf8fa;border-radius:12px;padding:11px 13px;display:flex;justify-content:center;align-items:center;gap:7px;font-size:12px;font-weight:800;width:100%;margin-top:9px;min-height:42px;}
+.sheet-directions:hover{background:#dcf2f7;}
+@media(max-width:700px){
+  .explore-discovery{width:min(340px,100%);margin-top:8px;}
+  .explore-discovery__list{max-height:126px;}
+  .route-panel{top:152px;left:13px;right:13px;width:auto;max-height:52dvh;padding:16px;}
+  .route-panel h3{font-size:18px;}
+  .route-pick-banner{bottom:92px;font-size:11px;}
+}
+@media(max-height:670px){.route-panel{max-height:45dvh}.explore-discovery__list{max-height:100px}}
+@media(prefers-reduced-motion:reduce){.capsule-live-gps{transition:none}}
