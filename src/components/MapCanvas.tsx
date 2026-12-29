@@ -4,10 +4,11 @@ import maplibregl, { type Map as MapLibreMap, type Marker } from 'maplibre-gl';
 import type { Coordinates, MapMode, Memory, MemoryPhoto, Place } from '../lib/types';
 import type { WalkingRoute } from '../lib/routing';
 import { WESTERN } from '../lib/places';
-import { classifyLocation, categoryForPlace } from '../lib/placeCategories';
+import { categoryForPlace } from '../lib/placeCategories';
 import { memoriesLoggedAt, shortDate } from '../lib/db';
 import { choosePreviewSize, layoutPreview } from '../lib/popupGeometry';
-import { isExploreEligible, campusZone, FEATURED_PIN_PLACES, RELIABLE_NAMED_PLACES } from '../lib/explorationCatalog';
+import { isExploreEligible, FEATURED_PIN_PLACES, RELIABLE_NAMED_PLACES } from '../lib/explorationCatalog';
+import { suggestedActivitiesFor } from '../lib/suggestedActivities';
 
 type Props = {
   places: Place[];
@@ -15,13 +16,11 @@ type Props = {
   photos: MemoryPhoto[];
   mode: MapMode;
   selectedPlaceId: string | null;
-  transientLabelPlaceId?: string;
   placing: boolean;
   draftCoords?: Coordinates;
   draftEditor?: ReactNode;
   onSelect: (id: string) => void;
   onDeselect: () => void;
-  onLabelSelect: (place: Place) => void;
   onOpen: (id: string) => void;
   onAdd: (id: string) => void;
   onProposePin: (coordinates: Coordinates) => void;
@@ -33,10 +32,8 @@ type Props = {
   visitedIds: Set<string>;
   recentlyVisitedId: string | null;
   starFeedback: {id:string;added:boolean}|null;
-  onDiscoverLabels: (places: Place[]) => void;
   choosingExplorePoint: boolean;
   onExplorePoint: (coords: Coordinates) => void;
-  forcedLabels: Place[];
   route?: WalkingRoute | null;
   routeStart?: Coordinates | null;
   routeTarget?: Place;
@@ -47,44 +44,27 @@ type Props = {
 };
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const MAX_LABEL_DISTANCE_METERS = 110;
 const FEATURED_PIN_NAMES = new Set(FEATURED_PIN_PLACES.map(place => place.name.toLowerCase()));
 const RELIABLE_PIN_NAMES = new Set(RELIABLE_NAMED_PLACES.map(place => place.name.toLowerCase()));
 
-function distanceMeters(a: Coordinates, b: Coordinates) {
-  const dy = (a.lat - b.lat) * 111_195;
-  const dx = (a.lng - b.lng) * 111_195 * Math.cos(a.lat * Math.PI / 180);
-  return Math.hypot(dx, dy);
-}
-
-function normalize(name: string) {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-function stableLabelId(name: string, coords: Coordinates) {
-  return `western-label-${normalize(name).slice(0, 48)}-${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`;
-}
-
-function featureCenter(feature: ReturnType<MapLibreMap['queryRenderedFeatures']>[number], fallback: Coordinates): Coordinates {
-  if (feature.geometry.type === 'Point') {
-    const [lng, lat] = feature.geometry.coordinates;
-    return { lng, lat };
+/** OpenFreeMap Liberty includes its own point-of-interest icons/labels (the
+ * source-layer `poi`). Those produced duplicate residence/Lucy's markers and
+ * unrelated bus stops, parking lots and shops. Keep basemap roads, buildings,
+ * paths and water, but let the curated app catalogue own all destination pins.
+ * Reapply after any future style reload, without mutating the remote style.
+ */
+export function hideBasemapPointsOfInterest(map: MapLibreMap) {
+  for (const layer of map.getStyle()?.layers ?? []) {
+    if (layer.type === 'symbol' && layer['source-layer'] === 'poi') {
+      map.setLayoutProperty(layer.id, 'visibility', 'none');
+    }
   }
-  if (feature.geometry.type === 'MultiPoint' && feature.geometry.coordinates.length) {
-    const [lng, lat] = feature.geometry.coordinates[0];
-    return { lng, lat };
-  }
-  // Non-point features sometimes contain point-on-surface labels. Use the
-  // click location instead of guessing an inaccurate polygon centroid.
-  return fallback;
 }
-
-const excludedLabelLayer = /road|highway|motorway|tunnel|bridge|housenumber|country|province|state|continent|boundary|waterway|water_name|street|transportation_name/i;
 
 export default function MapCanvas({
-  places, memories, photos, mode, selectedPlaceId, transientLabelPlaceId, placing,
-  draftCoords, draftEditor, onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin,
-  onDirections, onExploreToggle, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId, starFeedback, onDiscoverLabels, choosingExplorePoint, onExplorePoint, forcedLabels, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
+  places, memories, photos, mode, selectedPlaceId, placing,
+  draftCoords, draftEditor, onSelect, onDeselect, onOpen, onAdd, onProposePin,
+  onDirections, onExploreToggle, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId, starFeedback, choosingExplorePoint, onExplorePoint, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -92,26 +72,23 @@ export default function MapCanvas({
   const markerElementRefs = useRef<Map<string, { visual: HTMLSpanElement; anchor: HTMLDivElement }>>(new Map());
   const popupRef = useRef<HTMLElement | null>(null);
   const draftMarkerRef = useRef<Marker | null>(null);
-  const handlersRef = useRef({ onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onDiscoverLabels, onExplorePoint });
-  const placesRef = useRef(places);
+  const handlersRef = useRef({ onSelect, onDeselect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onExplorePoint });
   const placingRef = useRef(placing);
   const hasDraftRef = useRef(Boolean(draftCoords));
   const choosingRouteStartRef = useRef(choosingRouteStart);
   const choosingExplorePointRef = useRef(choosingExplorePoint);
-  const labelMarkersRef = useRef<Marker[]>([]);
   const routeStartMarkerRef = useRef<Marker | null>(null);
   const liveMarkerRef = useRef<Marker | null>(null);
   const destinationMarkerRef = useRef<Marker | null>(null);
   const [draftHost, setDraftHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    handlersRef.current = { onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onDiscoverLabels, onExplorePoint };
-    placesRef.current = places;
+    handlersRef.current = { onSelect, onDeselect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onExplorePoint };
     placingRef.current = placing;
     hasDraftRef.current = Boolean(draftCoords);
     choosingRouteStartRef.current = choosingRouteStart;
     choosingExplorePointRef.current = choosingExplorePoint;
-  }, [onSelect, onDeselect, onLabelSelect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onDiscoverLabels, onExplorePoint, places, placing, draftCoords, choosingRouteStart, choosingExplorePoint]);
+  }, [onSelect, onDeselect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onExplorePoint, placing, draftCoords, choosingRouteStart, choosingExplorePoint]);
 
   useEffect(() => {
     if (!rootRef.current) return;
@@ -130,42 +107,18 @@ export default function MapCanvas({
     map.doubleClickZoom.disable();
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 
-    /** Choose a *visible named place label*, not an arbitrary underlying polygon. */
-    function namedLabel(event: maplibregl.MapMouseEvent): Place | null {
-      if (!map.getStyle()?.layers?.length) return null;
-      const layers = map.getStyle()?.layers
-        ?.filter(layer => layer.type === 'symbol' && Boolean(layer.layout?.['text-field']) && !excludedLabelLayer.test(`${layer.id} ${layer['source-layer'] || ''}`))
-        .map(layer => layer.id) ?? [];
-      if (!layers.length) return null;
-      const point = event.point;
-      const results = map.queryRenderedFeatures([
-        [point.x - 5, point.y - 5], [point.x + 5, point.y + 5],
-      ], { layers });
-      for (const result of results) {
-        const rawName = result.properties?.name_en || result.properties?.name;
-        if (typeof rawName !== 'string' || !rawName.trim() || rawName.trim().length > 100) continue;
-        const name = rawName.trim();
-        const coords = featureCenter(result, { lng: event.lngLat.lng, lat: event.lngLat.lat });
-        // Match a known location first, so clicking the basemap's label never
-        // creates a second diary for the same place.
-        const existing = placesRef.current.find(place =>
-          normalize(place.name) === normalize(name) && distanceMeters(place, coords) < MAX_LABEL_DISTANCE_METERS,
-        );
-        return existing || { id: stableLabelId(name, coords), name, kind: 'secondary', category: classifyLocation(name, result.properties), ...coords };
-      }
-      return null;
-    }
+    // Hide OpenStreetMap POI symbols, including bus stops, parking, Subway,
+    // and duplicate labels for our curated destinations. Do not hide street
+    // names/path labels: they remain useful map navigation context.
+    const onStyleLoad = () => hideBasemapPointsOfInterest(map);
+    map.on('style.load', onStyleLoad);
+    if (map.isStyleLoaded()) onStyleLoad();
 
     const onMapClick = (event: maplibregl.MapMouseEvent) => {
       if (hasDraftRef.current) return;
       if (choosingExplorePointRef.current) { handlersRef.current.onExplorePoint({ lng:event.lngLat.lng, lat:event.lngLat.lat }); return; }
       if (choosingRouteStartRef.current) {
         handlersRef.current.onRouteStart({ lng: event.lngLat.lng, lat: event.lngLat.lat });
-        return;
-      }
-      const label = namedLabel(event);
-      if (label) {
-        handlersRef.current.onLabelSelect(label);
         return;
       }
       if (placingRef.current) handlersRef.current.onProposePin({ lng: event.lngLat.lng, lat: event.lngLat.lat });
@@ -179,8 +132,6 @@ export default function MapCanvas({
         handlersRef.current.onRouteStart({ lng: event.lngLat.lng, lat: event.lngLat.lat });
         return;
       }
-      const label = namedLabel(event);
-      if (label) { handlersRef.current.onLabelSelect(label); return; }
       if (!window.matchMedia('(pointer: coarse)').matches) {
         handlersRef.current.onProposePin({ lng: event.lngLat.lng, lat: event.lngLat.lat });
       }
@@ -189,35 +140,12 @@ export default function MapCanvas({
     const onContextMenu = (event: maplibregl.MapMouseEvent) => event.preventDefault();
     map.on('contextmenu', onContextMenu);
 
-    const onMouseMove = (event: maplibregl.MapMouseEvent) => {
-      if (placingRef.current || choosingRouteStartRef.current || choosingExplorePointRef.current) { map.getCanvas().style.cursor = 'crosshair'; return; }
-      map.getCanvas().style.cursor = namedLabel(event) ? 'pointer' : '';
+    const onMouseMove = () => {
+      map.getCanvas().style.cursor = placingRef.current || choosingRouteStartRef.current || choosingExplorePointRef.current ? 'crosshair' : '';
     };
     map.on('mousemove', onMouseMove);
-    const labelSeen = new Set<string>();
-    const scanNamedLabels = () => {
-      const layers = map.getStyle()?.layers?.filter(layer => layer.type === 'symbol' && Boolean(layer.layout?.['text-field']) &&
-        !excludedLabelLayer.test(`${layer.id} ${layer['source-layer'] || ''}`)).map(layer=>layer.id) ?? [];
-      if (!layers.length) return;
-      const hits = map.queryRenderedFeatures(undefined, {layers});
-      const additions: Place[] = [];
-      for (const feature of hits) {
-        const name = feature.properties?.name_en || feature.properties?.name;
-        if (typeof name !== 'string' || name.length > 100 || !name.trim()) continue;
-        const location = featureCenter(feature, {lng:0,lat:0});
-        if (!location.lng || !location.lat || !campusZone(location.lat,location.lng)) continue;
-        const candidate: Place = {id:stableLabelId(name,location),name:name.trim(),...location,kind:'secondary',category:classifyLocation(name,feature.properties)};
-        // Cataloguing *only* Explore-eligible places made ordinary named spots
-        // seem to acquire a marker only when clicked. Discovery and Explore
-        // eligibility are separate concepts; include valid named tile POIs,
-        // then let the close-zoom marker declutterer handle their visibility.
-        const id = stableLabelId(candidate.name, candidate);
-        if (labelSeen.has(id)) continue;
-        labelSeen.add(id); additions.push(candidate);
-      }
-      if (additions.length) handlersRef.current.onDiscoverLabels(additions);
-    };
-    map.on('idle', scanNamedLabels);
+    // No automatic label scan: only the explicit curated 54 (plus personal
+    // custom pins) are allowed to become app markers.
 
     let pressTimer: ReturnType<typeof setTimeout> | null = null;
     let startX = 0;
@@ -266,14 +194,13 @@ export default function MapCanvas({
       map.off('dblclick', onDoubleClick);
       map.off('contextmenu', onContextMenu);
       map.off('mousemove', onMouseMove);
-      map.off('idle', scanNamedLabels);
+      map.off('style.load', onStyleLoad);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointerleave', up);
       canvas.removeEventListener('pointercancel', up);
       markerRefs.current.forEach(m => m.remove());
-      labelMarkersRef.current.forEach(m=>m.remove());
       markerElementRefs.current.clear();
       popupRef.current?.remove();
       draftMarkerRef.current?.remove();
@@ -295,23 +222,14 @@ export default function MapCanvas({
 
     const markerData: Array<{ place:Place; anchor:HTMLDivElement; hitTarget:HTMLButtonElement; priority:number }> = [];
     places.forEach(place => {
-      // Always show personally meaningful pins. Important bundled secondary
-      // names have their own reliable pins regardless of Overpass/tile labels.
-      const hasMemory = memories.some(memory => memory.placeId === place.id);
-      const personallyRelevant = hasMemory || visitedIds.has(place.id) || exploreIds.has(place.id);
+      // Only curated places and explicitly created custom pins arrive here.
       const canonicalName = place.name.trim().toLowerCase();
-      // A basemap label may be opened before it is part of our catalogue.
-      // Its selection must never create a previously absent "surprise" pin.
-      // Once explicitly saved as a custom/wishlist/visited place it can pin.
-      if (place.id === transientLabelPlaceId && !personallyRelevant && place.kind !== 'custom') return;
       const reliableName = RELIABLE_PIN_NAMES.has(canonicalName);
       const featuredName = FEATURED_PIN_NAMES.has(canonicalName);
-      // Named secondary places in the loaded catalogue get ordinary pins at
-      // sufficiently close zooms; browsing is not a condition for rendering.
+      // All curated destinations have stable IDs and are rendered as app pins.
       // Visibility and decluttering below decide which are displayed.
-      // The Grad Club lives inside Middlesex College. Keep the building
-      // searchable, but don't force a second, redundant default marker.
-      if (canonicalName === 'middlesex college' && !personallyRelevant) return;
+      // M5.7: Middlesex College and the Grad Club are distinct approved
+      // destinations; close-zoom decluttering keeps both accessible.
       const count = memories.filter(memory => memory.placeId === place.id).length;
       const visited = visitedIds.has(place.id);
       const starred = !visited && exploreIds.has(place.id);
@@ -441,24 +359,7 @@ export default function MapCanvas({
       map.off('moveend',syncVisibility);
       map.off('resize',syncVisibility);
     };
-  }, [places, memories, mode, transientLabelPlaceId, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId]);
-
-  // Explicit affiliate names are rendered as labels rather than pins, even
-  // when the selected tile style omits their text at this zoom level.
-  useEffect(() => {
-    const map = mapRef.current;
-    labelMarkersRef.current.forEach(marker=>marker.remove());
-    labelMarkersRef.current = [];
-    if (!map) return;
-    for (const place of forcedLabels) {
-      const anchor = document.createElement('button');
-      anchor.type='button'; anchor.className='cc-affiliate-label'; anchor.textContent=place.name;
-      anchor.title=`Open ${place.name}`; anchor.setAttribute('aria-label',`Open ${place.name}`);
-      anchor.addEventListener('click',(event)=> { event.stopPropagation(); if (choosingRouteStartRef.current) {handlersRef.current.onRouteStart({lng:place.lng,lat:place.lat});return;} if (choosingExplorePointRef.current) {handlersRef.current.onExplorePoint({lng:place.lng,lat:place.lat});return;} handlersRef.current.onLabelSelect(place); });
-      labelMarkersRef.current.push(new maplibregl.Marker({element:anchor,anchor:'center'}).setLngLat([place.lng,place.lat]).addTo(map));
-    }
-    return () => {labelMarkersRef.current.forEach(marker=>marker.remove());labelMarkersRef.current=[];};
-  }, [forcedLabels]);
+  }, [places, memories, mode, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId]);
 
   useEffect(() => {
     markerElementRefs.current.forEach(({ visual, anchor }, id) => {
@@ -519,6 +420,20 @@ export default function MapCanvas({
       header.append(feedback);
     }
     popup.append(header);
+
+    // A short editorial preview lets students see that the place has ideas
+    // before opening the full memory/place reader. Never turn it into a task.
+    const ideas = suggestedActivitiesFor(place.id);
+    if (ideas.length) {
+      const tip = document.createElement('div');
+      tip.className = 'pin-popup__idea';
+      const label = document.createElement('strong');
+      label.textContent = '✧ While you’re here';
+      const summary = document.createElement('p');
+      summary.textContent = ideas[0];
+      tip.append(label, summary);
+      popup.append(tip);
+    }
 
     const urls: string[] = [];
     if (entries.length) {
@@ -717,7 +632,7 @@ export default function MapCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusTarget) return;
-    map.easeTo({ center: [focusTarget.lng, focusTarget.lat], zoom: Math.max(map.getZoom(), 16), duration: 450 });
+    map.easeTo({ center: [focusTarget.lng, focusTarget.lat], zoom: Math.max(map.getZoom(), 17.3), duration: 450 });
   }, [focusTarget]);
 
   // Route geometry is a real pedestrian path returned by a routing engine.
@@ -778,7 +693,9 @@ export default function MapCanvas({
     const map = mapRef.current;
     destinationMarkerRef.current?.remove();
     destinationMarkerRef.current = null;
-    if (!map || !routeTarget || routeTarget.kind !== 'secondary') return;
+    // Curated and custom destinations already have exactly one app pin.
+    // Keep the separate route marker only for historic, non-curated destinations.
+    if (!map || !routeTarget || routeTarget.kind !== 'secondary' || isExploreEligible(routeTarget)) return;
     const node = document.createElement('div');
     node.className = 'capsule-route-destination';
     node.textContent = '✦';

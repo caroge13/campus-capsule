@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import GuidedTour from './components/GuidedTour';
 import CapsuleReveal from './components/CapsuleReveal';
-import { ALWAYS_PIN_NAMED_IDS, FEATURED_PIN_IDS, PERMANENT_PLACES, fetchCampusCatalogue, dedupePlaces, distance, simplified, isExploreEligible } from './lib/explorationCatalog';
+import { ALWAYS_PIN_NAMED_IDS, CURATED_PLACE_IDS, FEATURED_PIN_IDS, PERMANENT_PLACES, dedupePlaces, distance, simplified } from './lib/explorationCatalog';
+import { suggestedActivitiesFor } from './lib/suggestedActivities';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft, ArrowRight, BookHeart, Check, Compass, MapPin,
@@ -26,11 +27,11 @@ type Editor = { placeId?: string; coords?: Coordinates; memory?: Memory; returnT
 type MemoryDraft = { text: string; justVisited: boolean; date?: string; placeName?: string; newPhotos: PreparedPhoto[]; removedPhotoIds: string[] };
 const photosFor = (memoryId: string, photos: MemoryPhoto[]) => photos.filter(photo => photo.memoryId === memoryId).sort((a, b) => a.order - b.order);
 
-/** Editorial starting points only; a student survey will inform the final campus shortlist. */
+/** Selected starting points from the creator-approved M5.7 catalogue. */
 const STARTER_PLACE_IDS = [
-  'western-cronyn', 'western-spoke', 'western-uc', 'western-wave',
-  'western-grad-club', 'western-huron-main', 'western-brescia-main',
-  'western-kings-main',
+  'western-cronyn', 'western-spoke', 'western-uc', 'western-uc-hill',
+  'western-ontario-hall', 'western-tropical-house', 'western-mustang-lounge',
+  'western-grad-club',
 ] as const;
 
 type UndoVisit = {
@@ -57,38 +58,41 @@ function todayDate() {
 }
 
 export default function App() {
-  const [activeLabelPlace, setActiveLabelPlace] = useState<Place | null>(null);
   const customPlaces = useLiveQuery(() => db.customPlaces.toArray(), [], []) ?? [];
   const memories = useLiveQuery(() => db.memories.toArray(), [], []) ?? [];
   const photos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
   const visits = useLiveQuery(() => db.placeVisits.toArray(), [], []) ?? [];
   const wishPlaces = useLiveQuery(() => db.explorePlaces.toArray(), [], []) ?? [];
-  const [catalogPlaces, setCatalogPlaces] = useState<Place[]>(PERMANENT_PLACES);
-  const [discoveredLabels, setDiscoveredLabels] = useState<Place[]>([]);
-  const [catalogStatus, setCatalogStatus] = useState<'loading'|'ready'|'offline'>('loading');
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchCampusCatalogue(controller.signal).then(items => { setCatalogPlaces(items); setCatalogStatus('ready'); })
-      .catch(() => { if (!controller.signal.aborted) setCatalogStatus('offline'); });
-    return () => controller.abort();
-  }, []);
   const visitsByPlace = useMemo(() => new Map(visits.map(item => [item.placeId, item])), [visits]);
-  // A map label exists in React immediately when selected, but is only
-  // written to IndexedDB if someone actually saves a memory there.
+  // Keep legacy saved IDs and all user-created places. When a bundled place
+  // has new editorial metadata (e.g. the former Brescia campus), display that
+  // metadata without rewriting any IndexedDB record or changing its ID.
+  const curatedById = useMemo(() => new Map<string, Place>(PERMANENT_PLACES.map(place => [place.id, place] as const)), []);
+  // Full lookup retains historic saved places for existing memories and wishlist
+  // entries. They are NOT automatically rendered as map pins.
   const places = useMemo(() => dedupePlaces([
-    ...customPlaces, ...wishPlaces, ...PERMANENT_PLACES, ...catalogPlaces, ...discoveredLabels,
-    ...(activeLabelPlace ? [activeLabelPlace] : []),
-  ]), [customPlaces, wishPlaces, catalogPlaces, discoveredLabels, activeLabelPlace]);
+    ...PERMANENT_PLACES,
+    ...customPlaces.map(place => curatedById.get(place.id) ?? place),
+    ...wishPlaces.map(place => curatedById.get(place.id) ?? place),
+  ]), [customPlaces, wishPlaces, curatedById]);
+  // Strict map/search whitelist: the 54 editorial locations plus pins the user
+  // explicitly created (kind: custom). Legacy basemap discoveries and saved
+  // non-curated POIs remain in IndexedDB but do not repopulate the map.
+  const mapPlaces = useMemo(() => places.filter(place =>
+    CURATED_PLACE_IDS.has(place.id) || place.kind === 'custom',
+  ), [places]);
   const placeLookup = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
   const visitedIds = useMemo(() => new Set([...memories.map(memory => memory.placeId), ...visits.filter(visit => visit.visited).map(visit => visit.placeId)]), [memories, visits]);
   const visitedPlaces = useMemo(() => places.filter(p => visitedIds.has(p.id)), [places, visitedIds]);
   const isVisitedPlace = (place: Place) => visitedIds.has(place.id) || visitedPlaces.some(saved => sameCampusSpot(saved, place));
-  const suggestedPlaces = useMemo(() => dedupePlaces([...PERMANENT_PLACES, ...catalogPlaces, ...discoveredLabels])
-    .filter(isExploreEligible).sort((a,b)=>a.name.localeCompare(b.name)), [catalogPlaces, discoveredLabels]);
+  const suggestedPlaces = useMemo(() => [...PERMANENT_PLACES].sort((a,b)=>a.name.localeCompare(b.name)), []);
   const visitedLandmarks = suggestedPlaces.filter(isVisitedPlace).length;
   // Hide any pre-upgrade starred places which were already visited, even while
   // the one-time IndexedDB cleanup is still running.
-  const activeWishes = useMemo(() => wishPlaces.filter(place => !visitedIds.has(place.id) && !visitedPlaces.some(saved => sameCampusSpot(saved, place))), [wishPlaces, visitedIds, visitedPlaces]);
+  const activeWishes = useMemo(() => wishPlaces.filter(place =>
+    (CURATED_PLACE_IDS.has(place.id) || place.kind === 'custom') &&
+    !visitedIds.has(place.id) && !visitedPlaces.some(saved => sameCampusSpot(saved, place))
+  ), [wishPlaces, visitedIds, visitedPlaces]);
   const wishIds = useMemo(() => new Set(activeWishes.map(p => p.id)), [activeWishes]);
   const isWishSaved = (place: Place) => activeWishes.some(saved => sameCampusSpot(saved, place));
   const starterPlaces = useMemo(() => STARTER_PLACE_IDS
@@ -175,7 +179,7 @@ export default function App() {
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(''), 2600); return () => window.clearTimeout(timer); }, [toast]);
 
   const matchedPlaces = query.trim()
-    ? places.filter(place => place.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
+    ? mapPlaces.filter(place => place.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
     : [];
   const addToExplore = async (place: Place) => {
     if (isVisitedPlace(place)) {
@@ -242,19 +246,6 @@ export default function App() {
   const sortedMemories = useMemo(() => [...memories].sort((a, b) =>
     (b.eventDate || b.createdAt).localeCompare(a.eventDate || a.createdAt)), [memories]);
 
-  const selectLabel = (place: Place) => {
-    // Prefer the pre-loaded place record to a tile's temporary feature ID:
-    // opening a label must not mint a new pin or lose the existing memories.
-    const known = places.find(saved => sameCampusSpot(saved, place));
-    const target = known ?? place;
-    if (!known && place.kind === 'secondary') setActiveLabelPlace(place);
-    setSelectedPlaceId(target.id);
-    if (placing) {
-      setEditor({ placeId: target.id });
-      setError(null);
-    }
-    setPlacing(false);
-  };
   const selectPlace = (id: string) => {
     setSelectedPlaceId(id);
     setPlacing(false);
@@ -379,7 +370,6 @@ export default function App() {
     setBackupOpen(false);
     setInspectedPlaceId(null);
     setSelectedPlaceId(null);
-    setActiveLabelPlace(null);
     setEditor(null);
     closeRoute();
     setTab('capsule'); setCapsuleVisit(v=>v+1);
@@ -543,12 +533,11 @@ export default function App() {
         {/* The map stays mounted while browsing the capsule so viewport and zoom are preserved. */}
         <div className={`map-screen ${tab === 'map' ? 'map-screen--visible' : ''}`} aria-hidden={tab !== 'map'} inert={tab !== 'map'}>
           <MapCanvas
-            places={places}
+            places={mapPlaces}
             memories={memories}
             photos={photos}
             mode={mapMode}
             selectedPlaceId={selectedPlaceId}
-            transientLabelPlaceId={activeLabelPlace?.id}
             placing={placing}
             draftCoords={editor?.coords}
             draftEditor={editor?.coords ? <MemoryEditor
@@ -561,7 +550,6 @@ export default function App() {
             /> : undefined}
             onSelect={selectPlace}
             onDeselect={() => setSelectedPlaceId(null)}
-            onLabelSelect={selectLabel}
             onOpen={openPlace}
             onAdd={beginAdd}
             onProposePin={beginNewPin}
@@ -573,10 +561,8 @@ export default function App() {
             exploreIds={wishIds}
             featuredPinIds={FEATURED_PIN_IDS}
             alwaysPinIds={ALWAYS_PIN_NAMED_IDS}
-            onDiscoverLabels={(items) => setDiscoveredLabels(prior => { const merged = dedupePlaces([...prior,...items]).slice(0,300); return merged.length === prior.length ? prior : merged; })}
             onExplorePoint={proposeExplorePoint}
             choosingExplorePoint={addingExploreOnMap}
-            forcedLabels={[]}
             route={routeResult}
             routeStart={routeStart}
             routeTarget={routeTarget}
@@ -637,7 +623,7 @@ export default function App() {
             {showWishlist && !wishlistPanelOpen && <div className="cc-wishlist-collapsed"><span>{activeWishes.length} saved places · Wishlist map</span><button onClick={() => setWishlistPanelOpen(true)}>Show list <ChevronDown size={13}/></button></div>}
             {showWishlist && wishlistPanelOpen && <section className="cc-wishlist-panel" aria-label="Places I Want to Visit">
               <div className="cc-wishlist-heading"><h2><Star size={16}/> Places I Want to Visit</h2><button aria-label="Close personal list" onClick={() => setMapMode('memories')}><X size={16}/></button></div>
-              <p>Places you've starred, whether or not they're on the campus discovery list.</p>
+              <p>Curated places you've starred, plus spots you've added yourself.</p>
               {undoWishlist && <div className="cc-wishlist-undo" role="status">
                 <span>Removed {undoWishlist.name}</span><button onClick={() => void restoreWish()}>Undo</button>
               </div>}
@@ -655,8 +641,6 @@ export default function App() {
                 {showExploreList ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </button>
               {showExploreList && <div className="explore-discovery__list">
-                {catalogStatus==='loading' && <p>Finding more named campus places…</p>}
-                {catalogStatus==='offline' && <p>Showing saved and built-in places. More may appear as you browse the map.</p>}
                 {unvisitedLandmarks.length ? <>
                   {starterPlaces.length > 0 && <div className="cc-explore-group">
                     <h3>Suggested starting points</h3>
@@ -792,6 +776,13 @@ export default function App() {
               <p className="sheet-summary">{memoryCount(inspected.id, memories)} {memoryCount(inspected.id, memories) === 1 ? 'memory' : 'memories'} here</p>
             </header>
             <div className="sheet-entry-list" tabIndex={0} aria-label={`Memories at ${inspected.name}, scroll to read`}>
+              {suggestedActivitiesFor(inspected.id).length > 0 && (
+                <section className="cc-visit-ideas" aria-label={`Things to try at ${inspected.name}`}>
+                  <div className="cc-visit-ideas__heading"><Sparkles size={16} aria-hidden="true" /><h3>While you’re here</h3></div>
+                  <ul>{suggestedActivitiesFor(inspected.id).map(activity => <li key={activity}>{activity}</li>)}</ul>
+                  <p>Some activities depend on schedules or building access—check before you go.</p>
+                </section>
+              )}
               {visitedIds.has(inspected.id) && <VisitDates key={inspected.id} visit={visitsByPlace.get(inspected.id)} onSave={async (first, last) => {
                 const previous = await db.placeVisits.get(inspected.id);
                 if (!first && !last && !previous?.visited) await db.placeVisits.delete(inspected.id);

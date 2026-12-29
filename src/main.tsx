@@ -11,6 +11,7 @@ import './m5-5.css';
 import './m5-6a.css';
 import './m5-6a-2.css';
 import './m5-6b.css';
+import './curated-explore.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -3,7 +3,7 @@ import type { Place } from './types';
 /** Categories describe WHAT a place is, never whether it counts for exploration.
  * Personal pins stay Campus spot. We never ask users to classify their memories.
  */
-export type PlaceCategory = 'Parking lot' | 'Bus stop' | 'Campus eatery' | 'Campus spot';
+export type PlaceCategory = 'Parking lot' | 'Bus stop' | 'Campus eatery' | 'Campus spot' | 'Library' | 'Residence' | 'Academic' | 'Arts' | 'Fitness' | 'Student life' | 'Campus life' | 'Campus icon';
 
 const BUS = /\b(bus stop|bus station|transit stop|transit terminal|bus terminal|bus shelter|shuttle stop)\b/i;
 const PARKING = /\b(parking(?: lot| garage| structure| area)?|car park|parkade)\b/i;
@@ -22,8 +22,8 @@ export function classifyLocation(name: string, properties?: Record<string, unkno
 
 export function categoryForPlace(place: Place): PlaceCategory {
   if (place.kind === 'custom') return 'Campus spot';
-  // Older saved places may have categories like 'Campus place' or 'Academic'; infer at display time.
-  // Avoid a destructive database migration, and don't misclassify named buildings.
-  if (place.category === 'Parking lot' || place.category === 'Bus stop' || place.category === 'Campus eatery') return place.category;
+  // Trust the editorial category for curated locations, and keep old POI
+  // categories compatible without a destructive IndexedDB migration.
+  if (place.category && ['Parking lot', 'Bus stop', 'Campus eatery', 'Library', 'Residence', 'Academic', 'Arts', 'Fitness', 'Student life', 'Campus life', 'Campus icon'].includes(place.category)) return place.category as PlaceCategory;
   return classifyLocation(place.name);
 }

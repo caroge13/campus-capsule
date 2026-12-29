@@ -1,0 +1,38 @@
+/* M5.7 — optional place suggestions. Scoped to the existing place reader;
+   leave map controls, navigation and Time Capsule visuals untouched. */
+.cc-visit-ideas {
+  margin: 1px 0 20px;
+  padding: 16px 17px 14px;
+  border: 1px solid #eadbd0;
+  border-radius: 16px;
+  background: #fff8ed;
+  color: #405164;
+}
+.cc-visit-ideas__heading { display:flex; align-items:center; gap:9px; color:#b75d45; }
+.cc-visit-ideas__heading h3 { margin:0; font:750 14px/1.4 'DM Sans',sans-serif; letter-spacing:-.01em; }
+.cc-visit-ideas ul { margin:10px 0 0; padding-left:19px; display:grid; gap:8px; }
+.cc-visit-ideas li { padding-left:2px; font:500 13px/1.5 'DM Sans',sans-serif; }
+.cc-visit-ideas li::marker { color:#c97058; }
+.cc-visit-ideas > p { margin:12px 0 0; padding-top:11px; border-top:1px solid #eee2d4; font:450 11px/1.5 'DM Sans',sans-serif; color:#857a72; }
+@media (max-width:700px) {
+  .cc-visit-ideas { padding:14px 15px 13px; margin-bottom:16px; }
+  .cc-visit-ideas li { font-size:13px; }
+}
+
+/* Small idea teaser in the existing map preview; full list is in View place. */
+.capsule-place-preview .pin-popup__idea {
+  padding: 10px 14px 9px;
+  border-top: 1px solid #f0e3d8;
+  background: #fff8ee;
+  color: #586173;
+}
+.capsule-place-preview .pin-popup__idea strong {
+  display: block;
+  font: 750 10px/1.3 'DM Sans',sans-serif;
+  letter-spacing: .035em;
+  color: #b75d45;
+}
+.capsule-place-preview .pin-popup__idea p {
+  margin: 5px 0 0;
+  font: 500 12px/1.42 'DM Sans',sans-serif;
+}
