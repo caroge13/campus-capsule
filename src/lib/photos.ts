@@ -1,5 +1,6 @@
 /** Small, browser-friendly originals for a local-first time capsule.
- * Photos are compressed before entering IndexedDB. Never upload to a server.
+ * Photos are compressed before entering IndexedDB. Signed-in users can opt
+ * into syncing encrypted-in-transit private ZIP archives through Supabase.
  */
 export type PreparedPhoto = { id: string; data: Blob; name: string; createdAt: string };
 export const MAX_PHOTOS_PER_MEMORY = 8;

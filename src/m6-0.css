@@ -1,0 +1,136 @@
+/* CAMPUS CAPSULE M6.0 — warm campus map, responsive polish, safe corner reveal.
+   Keep this after older milestone styles. No changes to MapLibre marker anchors,
+   pin semantics, navigation order, or Time Capsule mechanics. */
+
+/* PAGE REVEAL: the sheet is cut by one continuously-curved circular edge.
+   Radius is anchored to the BOTTOM-LEFT, so the first uncovered paper is the
+   TOP-RIGHT. Unlike M5.9, there is never a viewport-sized fold polygon. */
+.cc-welcome { background:#f8f1e4; isolation:isolate; }
+.cc-welcome--leaving { background:transparent; }
+.cc-welcome__sheet { transform:none; transform-origin:center; clip-path:none; filter:none; }
+.cc-welcome--leaving .cc-welcome__sheet {
+  animation:cc-m60-curved-peel 940ms cubic-bezier(.48,.02,.65,.98) both;
+  box-shadow:none; filter:drop-shadow(5px -4px 9px rgba(60,49,39,.12));
+  will-change:clip-path;
+}
+.cc-welcome--leaving .cc-welcome__sheet::after { display:none; }
+@keyframes cc-m60-curved-peel {
+  0%   { clip-path:circle(175vmax at 0% 100%); opacity:1; }
+  11%  { clip-path:circle(121vmax at 0% 100%); opacity:1; }
+  28%  { clip-path:circle(91vmax at 0% 100%); opacity:1; }
+  52%  { clip-path:circle(66vmax at 0% 100%); opacity:1; }
+  75%  { clip-path:circle(36vmax at 0% 100%); opacity:1; }
+  100% { clip-path:circle(0vmax at 0% 100%); opacity:1; }
+}
+/* A restrained paper corner, no larger than 96px on desktop or 76px on mobile.
+   It turns under and disappears early; there is no detached full-map triangle. */
+.cc-welcome__fold {
+  position:absolute;top:0;right:0;z-index:4;pointer-events:none;
+  width:clamp(50px,9vw,96px);height:clamp(50px,9vw,96px);
+  background:linear-gradient(136deg,#d4c5b0 0%,#fcf4e6 30%,#f7ecdb 66%,#bb9f84 100%);
+  clip-path:polygon(0 0,100% 100%,0 100%);
+  border-radius:0 0 0 12px;
+  filter:drop-shadow(-4px 5px 5px rgba(52,43,35,.15));
+  opacity:0;transform:translate(24%,-23%) scale(.52) rotate(-5deg);
+}
+.cc-welcome--leaving .cc-welcome__fold {
+  animation:cc-m60-small-corner 940ms ease-out both;
+}
+@keyframes cc-m60-small-corner {
+  0%   {opacity:0;transform:translate(60%,-60%) scale(.38) rotate(-10deg);}
+  10%  {opacity:.92;transform:translate(1%,-1%) scale(.83) rotate(0deg);}
+  24%  {opacity:.96;transform:translate(-22%,22%) scale(1) rotate(7deg);}
+  38%  {opacity:0;transform:translate(-43%,42%) scale(.68) rotate(16deg);}
+  100% {opacity:0;transform:translate(-43%,42%) scale(.68) rotate(16deg);}
+}
+@media(max-width:700px) {
+  .cc-welcome__fold{width:clamp(42px,20vw,76px);height:clamp(42px,20vw,76px);}
+}
+@media(prefers-reduced-motion:reduce) {
+  .cc-welcome--leaving .cc-welcome__sheet,
+  .cc-welcome--leaving .cc-welcome__fold {animation:none!important;filter:none;}
+  .cc-welcome--leaving .cc-welcome__fold{display:none;}
+}
+
+/* A softer stationery framing of REAL map geography. No overlays that block
+   gestures and no low-contrast title against light map tiles. */
+.map-screen { background:#edeade; }
+.cc-brand-home {
+  background:rgba(255,252,243,.985);border:1px solid #d9cbb3;
+  border-left:4px solid #87a18a;border-radius:8px 17px 17px 8px;
+  padding:13px 20px 14px;
+  box-shadow:0 2px 0 rgba(255,255,255,.78) inset,0 7px 24px rgba(37,60,50,.17);
+}
+.cc-brand-home .brand {
+  font-size:clamp(26px,2.35vw,32px);color:#1d3e42;
+  text-shadow:0 1px 0 rgba(255,255,255,.92);
+  letter-spacing:-.058em;
+}
+.cc-brand-home .brand-subtitle {color:#476359;font-weight:650;}
+.cc-brand-home__eyebrow{color:#566e62;}
+.search-wrap {
+  border:1px solid #d7cbb6;background:rgba(255,253,245,.98);
+  box-shadow:0 5px 0 rgba(224,207,177,.15),0 9px 26px rgba(44,67,52,.13);
+}
+.search-wrap input::placeholder{color:#667e79;}
+.explore-toggle,.cc-wishlist-toggle,.explore-discovery,.cc-wishlist-panel,
+.cc-wishlist-collapsed,.cc-route-panel,.cc-floating-nav {
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.explore-toggle,.cc-wishlist-toggle {border-color:#d8ceb9;}
+.explore-toggle.active {background:#e3eddd;border-color:#9cae8e;color:#2f584b;}
+.cc-wishlist-toggle.is-active{background:#edf0fc;color:#3559a2;}
+.explore-discovery,.cc-wishlist-panel,.cc-route-panel {
+  border:1px solid #d8cbb7;
+  background:rgba(255,251,241,.975);
+  box-shadow:0 13px 38px rgba(37,61,52,.16);
+}
+.cc-floating-nav {border-color:#d8c8b1;background:rgba(255,250,237,.985);}
+.cc-floating-nav>button.is-active{background:#f6e4da;color:#a24a39;}
+.cc-floating-info{border-color:#d8c9b2;background:#fffaf0;}
+.primary-add{border:1px solid #a9493b;background:#bf5f4b;box-shadow:0 6px 18px rgba(126,56,42,.28)!important;}
+.primary-add:hover{background:#ad5140;}
+/* Navigational controls stay where M5.6B.2 put them; enlarge only the small
+   tap targets in the native MapLibre zoom stack. */
+.maplibregl-ctrl-group {border-radius:12px!important;overflow:hidden;box-shadow:0 6px 20px rgba(39,65,52,.19)!important;}
+.maplibregl-ctrl-group button {width:38px;height:38px;}
+
+@media(max-width:700px) {
+  .top-overlay{width:min(390px,100%);padding:calc(9px + env(safe-area-inset-top,0px)) 12px 0;}
+  .brand-line{margin-bottom:8px;}
+  .cc-brand-home {padding:9px 13px 10px;max-width:calc(100vw - 24px);}
+  .cc-brand-home .brand{font-size:clamp(23px,6.1vw,28px);}
+  .cc-brand-home__eyebrow{font-size:8px;letter-spacing:.07em;}
+  .cc-brand-home .brand-subtitle{font-size:10px;}
+  .search-wrap{height:46px;border-radius:13px;padding:0 12px;}
+  .search-wrap input{font-size:13px;}
+  .map-tools{margin-top:8px;gap:7px;max-width:100%;}
+  .explore-toggle,.cc-wishlist-toggle{min-height:42px;padding:8px 11px;white-space:normal;text-align:center;line-height:1.25;}
+  .explore-discovery,.cc-wishlist-panel{max-height:min(36dvh,290px)!important;max-width:calc(100vw - 24px);}
+  .cc-wishlist-collapsed{max-width:calc(100vw - 24px);}
+  .cc-floating-info{top:calc(12px + env(safe-area-inset-top,0px));right:12px;}
+  .maplibregl-ctrl-group button{width:42px;height:42px;}
+  /* Keep the controls above the map's bottom CTA, not over the floating dock. */
+  .maplibregl-ctrl-bottom-right{right:8px!important;}
+  .place-sheet__footer{padding-bottom:max(22px,calc(14px + env(safe-area-inset-bottom,0px)));}
+  .editor-card{padding-bottom:max(22px,calc(14px + env(safe-area-inset-bottom,0px)));}
+  .editor-layer,.sheet-layer{overscroll-behavior:contain;}
+  .cc-welcome__paper{padding-left:16px;padding-right:16px;}
+}
+@media(max-width:375px) {
+  .cc-brand-home__eyebrow{font-size:7px;}
+  .cc-brand-home .brand{font-size:23px;}
+  .cc-brand-home .brand-subtitle{font-size:9px;}
+  .explore-toggle,.cc-wishlist-toggle{font-size:11px;padding:8px 9px;}
+  .map-tools{gap:5px;}
+  .cc-floating-nav{left:8px;right:auto;padding:3px;gap:1px;}
+  .cc-floating-nav>button{padding:8px 8px;font-size:10px;}
+  .map-bottom-controls{right:8px!important;}
+}
+@media(max-height:680px) and (max-width:700px) {
+  .cc-brand-home__eyebrow,.cc-brand-home .brand-subtitle{display:none;}
+  .cc-brand-home {padding:8px 12px;}
+  .brand-line{margin-bottom:6px;}
+  .explore-discovery,.cc-wishlist-panel{max-height:min(29dvh,200px)!important;}
+}
+.cc-account-status[data-phase="pending"] {border-color:#dfd2ae;background:#fff8e7;color:#74623d;}

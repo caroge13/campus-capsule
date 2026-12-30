@@ -1,0 +1,37 @@
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+
+const url = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const key = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+/** Never put a Supabase service-role/secret key in VITE_* variables. */
+export const accountsConfigured = Boolean(url && key);
+export const supabase: SupabaseClient | null = accountsConfigured
+  ? createClient(url, key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  })
+  : null;
+
+/** Returns the locally active signed-in identity; the cloud always enforces RLS. */
+export async function restoreIdentity(): Promise<User | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw new Error(error.message);
+  return data.session?.user ?? null;
+}
+
+export async function sendSignInLink(email: string): Promise<void> {
+  if (!supabase) throw new Error('Account sign-in is not configured on this deployment.');
+  const { error } = await supabase.auth.signInWithOtp({
+    email: email.trim(),
+    options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function returnToGuest(): Promise<void> {
+  if (supabase) {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw new Error(error.message);
+  }
+  window.location.reload();
+}

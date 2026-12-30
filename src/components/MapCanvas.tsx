@@ -7,7 +7,7 @@ import { WESTERN } from '../lib/places';
 import { categoryForPlace } from '../lib/placeCategories';
 import { memoriesLoggedAt, shortDate } from '../lib/db';
 import { choosePreviewSize, layoutPreview } from '../lib/popupGeometry';
-import { isExploreEligible, FEATURED_PIN_PLACES, RELIABLE_NAMED_PLACES } from '../lib/explorationCatalog';
+import { isExploreEligible, FEATURED_PIN_PLACES, RELIABLE_NAMED_PLACES, PERMANENT_PLACES } from '../lib/explorationCatalog';
 import { suggestedActivitiesFor } from '../lib/suggestedActivities';
 
 type Props = {
@@ -61,6 +61,32 @@ export function hideBasemapPointsOfInterest(map: MapLibreMap) {
   }
 }
 
+/** Change only quiet geographic fills, not streets, useful labels, or app pins.
+ * Reapply after style reload. The 54 editorial markers remain separate DOM pins. */
+export function softenCampusBaseMap(map: MapLibreMap) {
+  for (const layer of map.getStyle()?.layers ?? []) {
+    if (layer.type === 'background') {
+      map.setPaintProperty(layer.id, 'background-color', '#f5f1e7');
+      continue;
+    }
+    if (layer.type !== 'fill') continue;
+    const id = layer.id.toLowerCase();
+    // Layer IDs are from the public OpenFreeMap Liberty style. Check types
+    // before writing, because symbol/text layers must stay unchanged.
+    if (/water/.test(id) && !/waterway|label/.test(id))
+      map.setPaintProperty(layer.id, 'fill-color', '#bddbd7');
+    else if (/park|garden|grass|wood|forest/.test(id))
+      map.setPaintProperty(layer.id, 'fill-color', '#deead7');
+    else if (/building/.test(id))
+      map.setPaintProperty(layer.id, 'fill-color', '#e7e0d4');
+  }
+}
+
+/** The first view intentionally includes Ontario Hall and north residences.
+ * King's is still discoverable via search/Explore; fitting that satellite
+ * campus too would make the main campus microscopic on a phone. */
+const OVERVIEW_PLACES = PERMANENT_PLACES.filter(p => p.id !== 'western-kings-main');
+
 export default function MapCanvas({
   places, memories, photos, mode, selectedPlaceId, placing,
   draftCoords, draftEditor, onSelect, onDeselect, onOpen, onAdd, onProposePin,
@@ -70,6 +96,9 @@ export default function MapCanvas({
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRefs = useRef<Marker[]>([]);
   const markerElementRefs = useRef<Map<string, { visual: HTMLSpanElement; anchor: HTMLDivElement }>>(new Map());
+  const selectedRef = useRef(selectedPlaceId);
+  selectedRef.current = selectedPlaceId;
+  const updateVisibilityRef = useRef<() => void>(() => {});
   const popupRef = useRef<HTMLElement | null>(null);
   const draftMarkerRef = useRef<Marker | null>(null);
   const handlersRef = useRef({ onSelect, onDeselect, onOpen, onAdd, onProposePin, onDirections, onRouteStart, onExploreToggle, onExplorePoint });
@@ -110,9 +139,36 @@ export default function MapCanvas({
     // Hide OpenStreetMap POI symbols, including bus stops, parking, Subway,
     // and duplicate labels for our curated destinations. Do not hide street
     // names/path labels: they remain useful map navigation context.
-    const onStyleLoad = () => hideBasemapPointsOfInterest(map);
+    const onStyleLoad = () => {
+      hideBasemapPointsOfInterest(map);
+      softenCampusBaseMap(map);
+    };
     map.on('style.load', onStyleLoad);
     if (map.isStyleLoaded()) onStyleLoad();
+
+    const fitInitialOverview = () => {
+      // A single initial camera operation: never recenter on tab switches or
+      // after a user has panned. Padding reserves space for map UI on phones.
+      const bounds = new maplibregl.LngLatBounds();
+      OVERVIEW_PLACES.forEach(p => bounds.extend([p.lng, p.lat]));
+      const width = rootRef.current?.clientWidth ?? window.innerWidth;
+      const height = rootRef.current?.clientHeight ?? window.innerHeight;
+      const mobile = width <= 700;
+      const padding = mobile
+        ? { top: Math.min(215, Math.round(height * .28)), bottom: Math.min(145, Math.round(height * .2)), left: 20, right: 20 }
+        : { top: 56, bottom: 80, left: Math.min(455, Math.round(width * .34)), right: 65 };
+      map.resize();
+      map.fitBounds(bounds, { padding, duration: 0, maxZoom: mobile ? 15.35 : 15.85 });
+    };
+    // Camera geometry is available before tiles finish loading. Set it now so
+    // slow basemap requests cannot leave the starting view too zoomed in.
+    fitInitialOverview();
+    const resizeMap = () => map.resize();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resizeMap) : null;
+    if (rootRef.current) observer?.observe(rootRef.current);
+    window.addEventListener('orientationchange', resizeMap);
+    window.addEventListener('pageshow', resizeMap);
+
 
     const onMapClick = (event: maplibregl.MapMouseEvent) => {
       if (hasDraftRef.current) return;
@@ -195,6 +251,9 @@ export default function MapCanvas({
       map.off('contextmenu', onContextMenu);
       map.off('mousemove', onMouseMove);
       map.off('style.load', onStyleLoad);
+      observer?.disconnect();
+      window.removeEventListener('orientationchange', resizeMap);
+      window.removeEventListener('pageshow', resizeMap);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
@@ -327,6 +386,7 @@ export default function MapCanvas({
       const placed: Array<{x:number;y:number}> = [];
       const ordered = [...positions].sort((a,b) => {
         const priority = (point:typeof a) => {
+          if (point.item.place.id === selectedRef.current) return 1000;
           if (mode === 'wishlist' && exploreIds.has(point.item.place.id)) return 500+point.item.priority;
           if (mode === 'explore' && !visitedIds.has(point.item.place.id) && isExploreEligible(point.item.place)) return 450+point.item.priority;
           return point.item.priority;
@@ -338,11 +398,11 @@ export default function MapCanvas({
         const visited = visitedIds.has(item.place.id);
         const notable = featuredPinIds.has(item.place.id) || FEATURED_PIN_NAMES.has(item.place.name.toLowerCase()) || alwaysPinIds.has(item.place.id) || RELIABLE_PIN_NAMES.has(item.place.name.toLowerCase());
         const personallyRelevant = starred || visited || item.place.kind === 'custom';
-        const minZoom = personallyRelevant ? 0 : notable ? 14.0 : item.place.kind === 'landmark' ? 15.25 : 16.45;
+        const minZoom = personallyRelevant || item.place.id === 'western-ontario-hall' ? 0 : notable ? 13.6 : item.place.kind === 'landmark' ? 15.25 : 16.45;
         const shownX = x+dx, shownY=y+dy;
         const onscreen = shownX > -38 && shownY > -38 && shownX < width+38 && shownY < height+38;
         const collides = !detailed && placed.some(p => Math.hypot(p.x-shownX,p.y-shownY) < 38);
-        const show = onscreen && zoom >= minZoom && !collides;
+        const show = onscreen && (item.place.id === selectedRef.current || (zoom >= minZoom && !collides));
         item.hitTarget.style.transform = detailed && (dx || dy) ? `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)` : '';
         item.anchor.style.visibility = show ? 'visible' : 'hidden';
         item.anchor.style.pointerEvents = show ? 'auto' : 'none';
@@ -350,11 +410,13 @@ export default function MapCanvas({
         if (show) placed.push({x:shownX,y:shownY});
       });
     };
+    updateVisibilityRef.current = syncVisibility;
     syncVisibility();
     map.on('zoom', syncVisibility);
     map.on('moveend', syncVisibility);
     map.on('resize', syncVisibility);
     return () => {
+      updateVisibilityRef.current = () => {};
       map.off('zoom',syncVisibility);
       map.off('moveend',syncVisibility);
       map.off('resize',syncVisibility);
@@ -367,6 +429,7 @@ export default function MapCanvas({
       visual.classList.toggle('capsule-pin--selected', isSelected);
       anchor.classList.toggle('capsule-marker-anchor--selected', isSelected);
     });
+    updateVisibilityRef.current();
   }, [selectedPlaceId, places, memories, mode]);
 
   useEffect(() => {

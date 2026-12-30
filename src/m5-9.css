@@ -1,0 +1,10 @@
+/* Account and sync controls introduced in M5.9. */
+.cc-account-modal {max-height:min(82vh,720px);overflow-y:auto;}
+.cc-account-status {border:1px solid #c7dbcf;border-radius:12px;background:#f0f5ed;padding:12px;color:#406259;font-size:13px;}
+.cc-account-status[data-phase="conflict"] {border-color:#e4c5a4;background:#fff2e2;color:#91563c;}
+.cc-account-status[data-phase="offline"] {border-color:#e2c8c1;background:#fff3f0;color:#954b42;}
+.cc-account-note {font-size:12px;line-height:1.6;color:#6a7169;}
+.cc-account-conflict {border-top:1px dashed #d7c7b5;margin-top:14px;padding-top:15px;}
+.cc-account-conflict strong {color:#91563c;}
+.cc-account-conflict p {font-size:12px;color:#716f64;}
+.cc-account-feedback {font-size:12px;color:#496b63;margin-top:13px;}

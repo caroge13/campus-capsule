@@ -1,13 +1,27 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Memory, MemoryPhoto, Place, PlaceVisit } from './types';
+import { storageDatabaseName } from './storageScope';
 
-const db = new Dexie('campus-capsule-v1') as Dexie & {
+export type SyncMetadata = { key: 'archive'; revision: number; signature: string };
+
+export type CapsuleDb = Dexie & {
   customPlaces: EntityTable<Place, 'id'>;
   memories: EntityTable<Memory, 'id'>;
   photos: EntityTable<MemoryPhoto, 'id'>;
   placeVisits: EntityTable<PlaceVisit, 'placeId'>;
   explorePlaces: EntityTable<Place, 'id'>;
+  syncMetadata: EntityTable<SyncMetadata, 'key'>;
 };
+
+export const db = createCapsuleDatabase(storageDatabaseName());
+
+export function createCapsuleDatabase(name: string): CapsuleDb {
+  const instance = new Dexie(name) as CapsuleDb;
+  defineSchema(instance);
+  return instance;
+}
+
+function defineSchema(db: CapsuleDb) {
 
 // Keep original M1 database name and v1 schema. v2 adds a photo store;
 // IndexedDB upgrades in place without deleting any existing memories.
@@ -38,7 +52,17 @@ db.version(4).stores({
   explorePlaces: 'id, name',
 });
 
-export { db };
+// Account-only internal metadata. Guest data continues using the same database and is never cleared.
+db.version(5).stores({
+  customPlaces: 'id, name',
+  memories: 'id, placeId, eventDate, createdAt',
+  photos: 'id, memoryId, order',
+  placeVisits: 'placeId',
+  explorePlaces: 'id, name',
+  syncMetadata: 'key',
+});
+}
+
 
 export const memoriesFor = (placeId: string, memories: Memory[]) =>
   memories.filter(memory => memory.placeId === placeId)

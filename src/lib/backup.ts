@@ -1,4 +1,4 @@
-import { db } from './db';
+import { db, type CapsuleDb } from './db';
 import { PERMANENT_PLACES } from './explorationCatalog';
 import { validPartialDate } from './visits';
 import type { Memory, MemoryPhoto, Place, PlaceVisit } from './types';
@@ -83,9 +83,9 @@ function uniqueBy<T>(list: T[], key: (item: T) => string, description: string) {
   }
 }
 
-export async function exportBackup(): Promise<{ filename: string; blob: Blob; counts: BackupPreview }> {
-  const [places, memories, visits, photos, explorePlaces] = await db.transaction('r', db.customPlaces, db.memories, db.placeVisits, db.photos, db.explorePlaces,
-    async () => Promise.all([db.customPlaces.toArray(), db.memories.toArray(), db.placeVisits.toArray(), db.photos.toArray(), db.explorePlaces.toArray()]));
+export async function exportBackup(source: CapsuleDb = db): Promise<{ filename: string; blob: Blob; counts: BackupPreview }> {
+  const [places, memories, visits, photos, explorePlaces] = await source.transaction('r', source.customPlaces, source.memories, source.placeVisits, source.photos, source.explorePlaces,
+    async () => Promise.all([source.customPlaces.toArray(), source.memories.toArray(), source.placeVisits.toArray(), source.photos.toArray(), source.explorePlaces.toArray()]));
   const exportedAt = new Date().toISOString();
   const items: ZipItem[] = [];
   const photoInfos: PhotoInfo[] = [];
@@ -160,22 +160,22 @@ export async function inspectBackup(file: File): Promise<PreparedBackup> {
 }
 
 /** One IndexedDB transaction: quota errors roll the whole restore back. */
-export async function restoreBackup(backup: PreparedBackup, mode: ImportMode): Promise<ImportResult> {
+export async function restoreBackup(backup: PreparedBackup, mode: ImportMode, target: CapsuleDb = db): Promise<ImportResult> {
   const { manifest, photos } = backup;
-  return db.transaction('rw', db.customPlaces, db.memories, db.photos, db.placeVisits, db.explorePlaces, async () => {
+  return target.transaction('rw', target.customPlaces, target.memories, target.photos, target.placeVisits, target.explorePlaces, async () => {
     if (mode === 'replace') {
-      await Promise.all([db.customPlaces.clear(), db.memories.clear(), db.photos.clear(), db.placeVisits.clear(), db.explorePlaces.clear()]);
-      if (manifest.places.length) await db.customPlaces.bulkAdd(manifest.places);
-      if (manifest.memories.length) await db.memories.bulkAdd(manifest.memories);
-      if (photos.length) await db.photos.bulkAdd(photos);
-      if (manifest.visits.length) await db.placeVisits.bulkAdd(manifest.visits);
-      if (manifest.explorePlaces?.length) await db.explorePlaces.bulkAdd(manifest.explorePlaces);
+      await Promise.all([target.customPlaces.clear(), target.memories.clear(), target.photos.clear(), target.placeVisits.clear(), target.explorePlaces.clear()]);
+      if (manifest.places.length) await target.customPlaces.bulkAdd(manifest.places);
+      if (manifest.memories.length) await target.memories.bulkAdd(manifest.memories);
+      if (photos.length) await target.photos.bulkAdd(photos);
+      if (manifest.visits.length) await target.placeVisits.bulkAdd(manifest.visits);
+      if (manifest.explorePlaces?.length) await target.explorePlaces.bulkAdd(manifest.explorePlaces);
       return { memoriesAdded: manifest.memories.length, placesAdded: manifest.places.length,
         photosAdded: photos.length, visitsAdded: manifest.visits.length, memoriesSkipped: 0, replaced: true };
     }
     const [currentPlaces, currentMemories, currentPhotos, currentVisits, currentExplores] = await Promise.all([
-      db.customPlaces.toCollection().primaryKeys(), db.memories.toCollection().primaryKeys(),
-      db.photos.toCollection().primaryKeys(), db.placeVisits.toCollection().primaryKeys(), db.explorePlaces.toCollection().primaryKeys(),
+      target.customPlaces.toCollection().primaryKeys(), target.memories.toCollection().primaryKeys(),
+      target.photos.toCollection().primaryKeys(), target.placeVisits.toCollection().primaryKeys(), target.explorePlaces.toCollection().primaryKeys(),
     ]);
     const filterMissing = <T>(list: T[], existing: (string | number)[], key: (item: T) => string) => {
       const ids = new Set(existing.map(String));
@@ -190,11 +190,11 @@ export async function restoreBackup(backup: PreparedBackup, mode: ImportMode): P
       .filter(photo => newlyImportedMemoryIds.has(photo.memoryId));
     const visitsToAdd = filterMissing(manifest.visits, currentVisits, item => item.placeId);
     const exploreToAdd = filterMissing(manifest.explorePlaces ?? [], currentExplores, item => item.id);
-    if (placesToAdd.length) await db.customPlaces.bulkAdd(placesToAdd);
-    if (memoriesToAdd.length) await db.memories.bulkAdd(memoriesToAdd);
-    if (photosToAdd.length) await db.photos.bulkAdd(photosToAdd);
-    if (visitsToAdd.length) await db.placeVisits.bulkAdd(visitsToAdd);
-    if (exploreToAdd.length) await db.explorePlaces.bulkAdd(exploreToAdd);
+    if (placesToAdd.length) await target.customPlaces.bulkAdd(placesToAdd);
+    if (memoriesToAdd.length) await target.memories.bulkAdd(memoriesToAdd);
+    if (photosToAdd.length) await target.photos.bulkAdd(photosToAdd);
+    if (visitsToAdd.length) await target.placeVisits.bulkAdd(visitsToAdd);
+    if (exploreToAdd.length) await target.explorePlaces.bulkAdd(exploreToAdd);
     return { memoriesAdded: memoriesToAdd.length, placesAdded: placesToAdd.length,
       photosAdded: photosToAdd.length, visitsAdded: visitsToAdd.length,
       memoriesSkipped: manifest.memories.length - memoriesToAdd.length, replaced: false };

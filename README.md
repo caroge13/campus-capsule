@@ -1,3 +1,5 @@
+> Current build: M5.9 — email sign-in / isolated guest mode / optional cloud backups / corner peel. See `PATCH_INSTALL.md` and `docs/M5_9_AUTH_SYNC_AND_CORNER_PEEL.md` for setup. Full public README redesign is planned for M6.2.
+
 # Campus Capsule · M5.6C.1
 
 Private, map-first campus memory diary and animated Time Capsule. Independent project, not affiliated with Western University.

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import GuidedTour from './components/GuidedTour';
+import AccountDialog from './components/AccountDialog';
+import type { CloudSync } from './lib/cloudSync';
 import CapsuleReveal from './components/CapsuleReveal';
+import WelcomeScreen from './components/WelcomeScreen';
 import { ALWAYS_PIN_NAMED_IDS, CURATED_PLACE_IDS, FEATURED_PIN_IDS, PERMANENT_PLACES, dedupePlaces, distance, simplified } from './lib/explorationCatalog';
 import { suggestedActivitiesFor } from './lib/suggestedActivities';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -57,7 +60,7 @@ function todayDate() {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-export default function App() {
+export default function App({ userEmail, cloud, onGuest }: { userEmail: string | null; cloud: CloudSync | null; onGuest: () => Promise<void> }) {
   const customPlaces = useLiveQuery(() => db.customPlaces.toArray(), [], []) ?? [];
   const memories = useLiveQuery(() => db.memories.toArray(), [], []) ?? [];
   const photos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
@@ -110,6 +113,10 @@ export default function App() {
   const [capsuleVisit, setCapsuleVisit] = useState(0);
 
 
+  // A fresh navigation/refresh opens on the centred welcome cover. Switching tabs
+  // does not replay it; returning here from the map is always optional.
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [welcomeAccount, setWelcomeAccount] = useState(false);
   const [tab, setTab] = useState<Tab>('map');
   const [mapMode, setMapMode] = useState<MapMode>('memories');
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
@@ -130,6 +137,7 @@ export default function App() {
   const [starFeedback, setStarFeedback] = useState<{id:string;added:boolean}|null>(null);
   useEffect(() => { if (!starFeedback) return; const timer = window.setTimeout(() => setStarFeedback(null), 2300); return () => window.clearTimeout(timer); }, [starFeedback]);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackPlace, setFeedbackPlace] = useState('');
   const [feedbackKind, setFeedbackKind] = useState<'feedback'|'location'>('feedback');
@@ -529,7 +537,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <main className="viewport">
+      <main className="viewport" inert={welcomeOpen}>
         {/* The map stays mounted while browsing the capsule so viewport and zoom are preserved. */}
         <div className={`map-screen ${tab === 'map' ? 'map-screen--visible' : ''}`} aria-hidden={tab !== 'map'} inert={tab !== 'map'}>
           <MapCanvas
@@ -573,10 +581,11 @@ export default function App() {
           />
           <header className="top-overlay">
             <div className="brand-line">
-              <div>
-                <div className="brand">campus capsule<span className="brand-spark">✳</span></div>
-                <div className="brand-subtitle">Western University · Memory map</div>
-              </div>
+              <button className="cc-brand-home" type="button" onClick={() => { setWelcomeAccount(false); setWelcomeOpen(true); }} aria-label="Open Campus Capsule welcome screen">
+                <span className="cc-brand-home__eyebrow">WESTERN UNIVERSITY <span aria-hidden="true">✦</span> PERSONAL ARCHIVE</span>
+                <span className="brand">campus capsule<span className="brand-spark">✳</span></span>
+                <span className="brand-subtitle">Every place has a story.</span>
+              </button>
             </div>
             <div className="search-wrap">
               <Search size={18} strokeWidth={2.4} aria-hidden="true" />
@@ -721,6 +730,7 @@ export default function App() {
                 <span><strong>{visitedIds.size}</strong> {visitedIds.size === 1 ? 'place' : 'places'} visited</span>
               </div>
               <button className="capsule-backup-entry" onClick={() => setBackupOpen(true)}><Archive size={15} /> Backup & restore</button>
+              <button className="capsule-backup-entry" onClick={() => setAccountOpen(true)}><BookHeart size={15} /> Account & sync</button>
             </div>
             {sortedMemories.length ? (
               <div className="memory-list">
@@ -757,7 +767,7 @@ export default function App() {
         </section>
       </main>
 
-      <nav className="cc-floating-nav" aria-label="Main navigation">
+      <nav className="cc-floating-nav" aria-label="Main navigation" inert={welcomeOpen}>
         <button className={tab === 'map' ? 'is-active' : ''} aria-current={tab === 'map' ? 'page' : undefined} onClick={openMap}><MapPin size={20} fill={tab === 'map' ? 'currentColor' : 'none'} /><span>My Map</span></button>
         <button className={tab === 'capsule' ? 'is-active' : ''} aria-current={tab === 'capsule' ? 'page' : undefined} onClick={openCapsule}><BookHeart size={20} /><span>Time Capsule</span></button>
       </nav>
@@ -820,6 +830,7 @@ export default function App() {
         onSave={saveMemory}
         error={error}
       />}
+      {accountOpen && <AccountDialog cloud={cloud} email={userEmail} onClose={() => setAccountOpen(false)} onSignIn={() => {setAccountOpen(false);setWelcomeAccount(true);setWelcomeOpen(true);}}/>}
       {backupOpen && <BackupDialog onClose={() => setBackupOpen(false)} onRestored={finishRestore} />}
       {lightbox && <PhotoLightbox photos={lightbox.photos} startIndex={lightbox.index} onClose={() => setLightbox(null)} />}
       {aboutOpen && <div className="cc-modal-layer" onMouseDown={event=> { if (event.target === event.currentTarget) setAboutOpen(false); }}>
@@ -833,6 +844,7 @@ export default function App() {
           </div>
           <p className="cc-map-credits">Map data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a>. Tiles from <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>.</p>
           <p className="cc-built">Built by <a href="https://carolinege.me" target="_blank" rel="noopener noreferrer">Caroline Ge</a></p>
+          <button className="cc-about-action" onClick={() => {setAboutOpen(false);setAccountOpen(true);}}><BookHeart size={17}/> Account & sync</button>
           <button className="cc-about-action" onClick={replayTutorial}><HelpCircle size={17}/> Replay map walkthrough</button>
           <button className="cc-about-action" onClick={()=>{setAboutOpen(false);setShowFeedback(true);}}><MessageSquare size={17}/> Share feedback or suggest a campus spot</button>
         </section>
@@ -850,7 +862,13 @@ export default function App() {
           </>}
         </section>
       </div>}
-      {tab === 'map' && tutorialStep !== null && !editor && !inspected && !routeTarget && !showFeedback && !aboutOpen && <GuidedTour step={tutorialStep} onClose={closeTutorial} onNext={()=>tutorialStep===TOUR_STEP_COUNT-1 ? closeTutorial() : setTutorialStep(step=>step===null ? 0 : step+1)} />}
+      {!welcomeOpen && tab === 'map' && tutorialStep !== null && !editor && !inspected && !routeTarget && !showFeedback && !aboutOpen && <GuidedTour step={tutorialStep} onClose={closeTutorial} onNext={()=>tutorialStep===TOUR_STEP_COUNT-1 ? closeTutorial() : setTutorialStep(step=>step===null ? 0 : step+1)} />}
+      {welcomeOpen && <WelcomeScreen
+        onContinue={() => { setWelcomeOpen(false); setWelcomeAccount(false); setTab('map'); setMapMode('memories'); }}
+        initialPage={welcomeAccount ? 'account' : 'entry'}
+        userEmail={userEmail}
+        onGuest={onGuest}
+      />}
       {(toast || undoVisit) && <div className="memory-toast cc-action-toast" role="status">
         <span>{toast || 'Visited ✓'}</span>
         {undoVisit && <button type="button" onClick={() => void undoLastVisit()} aria-label="Undo last visit-only check-in">Undo</button>}

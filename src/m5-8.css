@@ -1,0 +1,202 @@
+/* M5.8 · Campus postcard identity / return-each-load welcome.
+   Visual refinement only: no MapLibre marker positioning, pin status,
+   map navigation layout, capsule reveal mechanics or data persistence changes. */
+:root {
+  --cc-paper: #fff9f0;
+  --cc-surface: #fffdf6;
+  --cc-ink: #2b414b;
+  --cc-muted: #66746c;
+  --cc-outline: #e6dac8;
+  --cc-m58-sage: #7b997c;
+  --cc-m58-sage-light: #edf2df;
+  --cc-m58-rose: #ca725e;
+  --cc-m58-blush: #f9e7de;
+  --cc-m58-butter: #f5da91;
+  --cc-m58-cream: #fff8e9;
+}
+/* Reintroduce a small, high-contrast identity plaque: the map is the canvas,
+   but it no longer needs to look like a generic mapping utility. */
+.top-overlay { padding-top:clamp(14px,2.2vw,24px); }
+.brand-line { margin-bottom:13px; }
+.cc-brand-home {
+  appearance:none;display:flex;flex-direction:column;align-items:flex-start;
+  max-width:100%;text-align:left;min-width:0;padding:11px 17px 13px;
+  background:rgba(255,250,239,.96);border:1px solid #e7dac3;
+  border-left:4px solid #92ab8f;border-radius:8px 17px 17px 8px;
+  color:var(--cc-ink);box-shadow:0 6px 25px rgba(49,58,46,.12);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:background 160ms,transform 160ms;
+}
+.cc-brand-home:hover { background:#fffaf1; transform:translateY(-1px); }
+.cc-brand-home__eyebrow {
+  font:800 9px/1.4 'DM Sans',sans-serif;letter-spacing:.145em;
+  color:#697e70;margin-bottom:5px;
+}
+.cc-brand-home__eyebrow span { color:#bb7059;margin:0 4px; }
+.cc-brand-home .brand {
+  display:block;color:#28434b;font:650 clamp(24px,2.25vw,29px)/1.12 'Fraunces',Georgia,serif;
+  letter-spacing:-.065em;white-space:nowrap;
+}
+.cc-brand-home .brand-spark { font-size:.59em;color:#cd7865;vertical-align:top;margin-left:7px; }
+.cc-brand-home .brand-subtitle {
+  display:block;font:550 11px/1.35 'DM Sans',sans-serif;color:#61736d;
+  letter-spacing:.01em;margin-top:4px;
+}
+/* Keep every M5.6B.2 map control's location, hitbox and behavior intact. */
+.search-wrap { background:#fffdf5f5;border-color:#e9dac7;border-radius:16px;box-shadow:0 7px 24px rgba(56,67,55,.14); }
+.search-wrap>svg { color:#788e77; }
+.search-wrap:focus-within { border-color:#93ac94;box-shadow:0 7px 24px rgba(56,67,55,.14),0 0 0 3px #91ad8f3c; }
+.search-results { border-color:#e3d8c5;background:#fffcf4; }
+.search-results button:hover { background:#f3efdf; }
+.explore-toggle,.cc-wishlist-toggle {
+  background:#fffdf6f5;border-color:#e3dac8;color:#324e53;
+  box-shadow:0 5px 18px rgba(53,66,52,.11);
+}
+.explore-toggle:hover,.cc-wishlist-toggle:hover { background:#f5f2e6; }
+.explore-toggle.active { background:#e8efda;border-color:#91ad8b;color:#385b46; }
+.cc-wishlist-toggle.is-active,.cc-wishlist-toggle.is-active:hover { background:#e9edff;border-color:#a9b9ed;color:#3655aa; }
+.explore-discovery,.cc-wishlist-panel,.cc-wishlist-collapsed,.cc-route-panel {
+  background:rgba(255,252,244,.97);border-color:#e2d9c7;
+  box-shadow:0 12px 32px rgba(48,64,56,.14);
+}
+.explore-discovery__toggle strong { color:#365b52; }
+.explore-discovery__list .explore-row__place:hover,.cc-wishlist-panel .cc-wishlist-row > .cc-wishlist-open:hover {background:#edf1e1;}
+.cc-floating-nav { background:rgba(255,252,242,.96);border-color:#e6daca;box-shadow:0 9px 27px rgba(47,54,48,.2); }
+.cc-floating-nav>button:not(.is-active) {color:#526f70;}
+.cc-floating-nav>button.is-active {background:#f7e8dd;color:#af523f;}
+.cc-floating-info {background:#fffaf0;border-color:#e1d4be;color:#47645e;box-shadow:0 6px 19px #26364926;}
+.cc-floating-info:hover {background:#f1f2df;}
+.primary-add {background:#bf5c49;border-color:#bf5c49;box-shadow:0 7px 20px #a14f3970;}
+.primary-add:hover {background:#a64f3f;}
+/* The time capsule stays physical, but the surrounding stationery now borrows
+   the same cream / ink / botanical tones used by the postcard and map UI.
+   Full capsule mechanism + magnet cleanup remain explicitly assigned to M6.1. */
+.capsule-screen:has(.cc-b) { background:#fcf6e9; }
+.cc-b {background:radial-gradient(ellipse at 55% 2%,#fff9ed 0%,#f8eee0 55%,#f1e9dc 100%);}
+.cc-b .capsule-header h1 {color:#29434b;}
+.cc-b .capsule-header em {color:#bd6853;}
+.cc-b .capsule-eyebrow {color:#a55848;}
+.cc-b .capsule-stats strong {color:#29434b;}
+.cc-b .capsule-backup-entry {color:#3f6059;}
+.cc-b .memory-card__text {color:#354a48;}
+.cc-b .memory-card__footer button {color:#3b5c62;}
+.cc-b .capsule-empty {background:#fff7e8;}
+.cc-b .capsule-footer {color:#5c6761;}
+.cc-b .capsule-footer button {color:#dfb680;}
+/* M5.8.1 — a centred, quiet archive cover, not a two-column landing page. */
+.cc-welcome {
+  position:fixed;inset:0;z-index:100;overflow:hidden;
+  background:#f8f1e4;color:#314b49;
+  perspective:1800px;-webkit-perspective:1800px;
+}
+.cc-welcome__sheet {
+  position:absolute;inset:0;display:flex;justify-content:center;align-items:center;
+  overflow-y:auto;overscroll-behavior:contain;
+  transform-origin:0% 50%;-webkit-transform-origin:0% 50%;
+  background:#f8f1e4;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+}
+.cc-welcome__paper {
+  position:relative;width:100%;min-height:100%;display:flex;align-items:center;justify-content:center;
+  padding:calc(28px + env(safe-area-inset-top,0px)) 22px calc(28px + env(safe-area-inset-bottom,0px));
+  background: radial-gradient(ellipse at 50% 36%,#fff9ee 0%,#faf4e9 48%,#f2e8d9 100%);
+}
+.cc-welcome__paper::before {
+  content:'';position:absolute;inset:0;pointer-events:none;opacity:.28;
+  background-image:radial-gradient(#bcad94 .55px,transparent .6px);background-size:19px 19px;
+}
+.cc-welcome__content {position:relative;z-index:1;width:100%;max-width:500px;display:flex;align-items:center;flex-direction:column;text-align:center;}
+.cc-welcome__mark {width:49px;height:49px;display:grid;place-items:center;border-radius:50%;border:1px solid #dbb8a6;background:#fbe8dd;color:#b76251;box-shadow:0 2px 0 #e4d5c7;}
+.cc-welcome__kicker {margin:17px 0 25px;color:#788779;font:800 10px/1.5 'DM Sans',sans-serif;letter-spacing:.16em;}
+.cc-welcome__mini-art {height:clamp(115px,22vh,196px);width:clamp(172px,31vh,268px);overflow:hidden;border:5px solid #fffdf4;border-radius:44% 49% 46% 48%;background:#e5efdb;box-shadow:0 0 0 1px #d7d8c0,0 8px 23px #79816d22;transform:rotate(-2.3deg);margin-bottom:23px;}
+.cc-welcome__illustration {display:block;width:100%;height:100%;object-fit:cover;}
+.cc-welcome h1 {font:620 clamp(45px,6vw,67px)/1.13 'Fraunces',Georgia,serif;letter-spacing:-.055em;color:#2d494b;margin:0 0 12px;}
+.cc-welcome h1 em {color:#c16f5b;font-weight:590;font-style:italic;}
+.cc-welcome__description {font:450 15px/1.65 'DM Sans',sans-serif;color:#677670;max-width:375px;margin:0 auto 25px;}
+.cc-welcome__actions {display:flex;align-items:stretch;flex-direction:column;gap:9px;width:min(100%,285px);}
+.cc-welcome__actions button {min-height:48px;width:100%;border-radius:13px;display:flex;gap:9px;align-items:center;justify-content:center;font:750 13px/1.25 'DM Sans',sans-serif;cursor:pointer;transition:background 170ms,transform 170ms;}
+.cc-welcome__primary {color:#fffaf5;background:#c46f5c;border:1px solid #b65e4d;box-shadow:0 5px 15px rgba(135,80,64,.14);}
+.cc-welcome__primary:hover {background:#af5b4b;transform:translateY(-1px);}
+.cc-welcome__secondary {color:#496b63;background:#fffaf0;border:1px solid #dfd5c6;}
+.cc-welcome__secondary:hover {background:#eff2e4;transform:translateY(-1px);}
+.cc-welcome__actions button:focus-visible {outline:3px solid #617f72;outline-offset:3px;}
+.cc-welcome__footnote {max-width:320px;margin:17px 0 0;color:#8b8679;font:500 11px/1.6 'DM Sans',sans-serif;}
+.cc-welcome__account-icon {height:164px;display:grid;place-items:center;color:#879e85;}
+.cc-welcome__account-title {font-size:clamp(36px,5vw,52px)!important;}
+.cc-welcome--leaving {pointer-events:none;background:transparent;}
+.cc-welcome--leaving .cc-welcome__sheet {animation:cc-welcome-page-peel 930ms cubic-bezier(.51,.12,.61,1) forwards;box-shadow:18px 0 40px rgba(52,56,44,.08);}
+.cc-welcome--leaving .cc-welcome__sheet::after {content:'';position:absolute;right:0;top:0;bottom:0;width:24px;pointer-events:none;background:linear-gradient(to left,rgba(80,61,47,.25),transparent);}
+@keyframes cc-welcome-page-peel {
+  0% {transform:translateX(0) rotateY(0deg);filter:brightness(1);}
+  22% {transform:translateX(0) rotateY(-7deg);filter:brightness(.995);}
+  64% {transform:translateX(-1.2%) rotateY(-58deg);filter:brightness(.97);}
+  100% {transform:translateX(-4%) rotateY(-102deg);filter:brightness(.96);}
+}
+@media (max-width:700px) {
+  .top-overlay {padding-top:12px;}
+  .cc-brand-home {padding:9px 12px 10px;border-left-width:3px;}
+  .cc-brand-home__eyebrow {font-size:8px;letter-spacing:.095em;margin-bottom:3px;}
+  .cc-brand-home .brand {font-size:24px;}
+  .cc-brand-home .brand-subtitle {font-size:10px;margin-top:2px;}
+  .brand-line {margin-bottom:9px;}
+  .cc-welcome__kicker {font-size:9px;letter-spacing:.105em;margin:14px 0 23px;}
+  .cc-welcome__mini-art {width:205px;height:146px;margin-bottom:22px;}
+  .cc-welcome h1 {font-size:clamp(43px,10.5vw,54px);}
+  .cc-welcome__description {font-size:14px;max-width:340px;}
+  .cc-welcome__paper {padding:24px 18px;}
+}
+@media (max-height:690px) {
+  .cc-welcome__paper {padding-top:17px;padding-bottom:17px;}
+  .cc-welcome__kicker {margin:9px 0 15px;}
+  .cc-welcome__mini-art {width:160px;height:103px;margin-bottom:14px;}
+  .cc-welcome h1 {font-size:clamp(39px,7vh,53px);margin-bottom:9px;}
+  .cc-welcome__description {margin-bottom:15px;}
+  .cc-welcome__footnote {margin-top:12px;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .cc-welcome--leaving .cc-welcome__sheet {animation:none;}
+  .cc-welcome__actions button,.cc-brand-home {transition:none;}
+}
+
+/* M5.9: lift the upper-right PAPER CORNER, then peel it diagonally away.
+   Unlike M5.8.1, the sheet never rotates on a left-side book spine. */
+.cc-welcome__sheet { transform-origin:100% 0%; }
+.cc-welcome--leaving .cc-welcome__sheet {
+  animation:cc-welcome-corner-peel 1020ms cubic-bezier(.48,.03,.58,1) forwards;
+  box-shadow:none;
+}
+.cc-welcome--leaving .cc-welcome__sheet::after {display:none;}
+.cc-welcome__fold {
+  position:absolute;z-index:3;right:-1px;top:-1px;pointer-events:none;
+  width:min(48vw,440px);height:min(48vw,440px);
+  background:linear-gradient(142deg,#cdbda6 0%,#fffaf0 31%,#f0e4d2 75%,#c8b49a 100%);
+  clip-path:polygon(100% 0,0 0,100% 100%);
+  filter:drop-shadow(-8px 9px 8px rgba(58,48,38,.24));
+  transform:translate(102%,-102%);
+}
+.cc-welcome--leaving .cc-welcome__fold { animation:cc-welcome-corner-fold 1020ms ease-in-out both; }
+@keyframes cc-welcome-corner-peel {
+  0% { clip-path:polygon(0 0,100% 0,100% 100%,0 100%); opacity:1; }
+  14% { clip-path:polygon(0 0,92% 0,100% 11%,100% 100%,0 100%);opacity:1; }
+  45% { clip-path:polygon(0 0,46% 0,100% 73%,100% 100%,0 100%);opacity:1; }
+  78% { clip-path:polygon(0 0,0 0,50% 100%,0 100%);opacity:1; }
+  100% { clip-path:polygon(0 0,0 0,0 0,0 0);opacity:0; }
+}
+@keyframes cc-welcome-corner-fold {
+  0%,10% { transform:translate(102%,-102%) scale(.15);opacity:0; }
+  27% { transform:translate(56%,-56%) scale(.38);opacity:1; }
+  54% { transform:translate(22%,-22%) scale(.78);opacity:1; }
+  83% { transform:translate(-30%,24%) scale(1);opacity:.76; }
+  100% { transform:translate(-130%,110%) scale(1.15);opacity:0; }
+}
+.cc-welcome__email-form {display:grid;width:min(100%,285px);gap:10px;text-align:left;margin:2px 0 10px;}
+.cc-welcome__email-form label {font:700 12px 'DM Sans',sans-serif;color:#49645c;}
+.cc-welcome__email-form input {width:100%;min-height:46px;padding:0 13px;border:1px solid #d7c9b6;border-radius:12px;background:#fffefa;color:#29434b;font:500 14px 'DM Sans',sans-serif;}
+.cc-welcome__email-form input:focus-visible {outline:3px solid #7a9b8a;outline-offset:2px;}
+.cc-welcome__email-form button {min-height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:750;}
+.cc-welcome__actions--account {margin-top:6px;}
+.cc-welcome__actions .cc-welcome__quiet {border:0;background:transparent;color:#617a70;box-shadow:none;min-height:38px;}
+.cc-welcome__error {color:#a63f35;font-size:12px;max-width:320px;}
+@media (prefers-reduced-motion:reduce) {
+  .cc-welcome--leaving .cc-welcome__sheet {animation:none;}
+  .cc-welcome--leaving .cc-welcome__fold {animation:none;display:none;}
+}
