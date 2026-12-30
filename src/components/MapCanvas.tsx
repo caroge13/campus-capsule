@@ -41,6 +41,7 @@ type Props = {
   choosingRouteStart: boolean;
   onRouteStart: (coords: Coordinates) => void;
   focusTarget?: Coordinates | null;
+  overviewRequest?: number;
 };
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -90,10 +91,11 @@ const OVERVIEW_PLACES = PERMANENT_PLACES.filter(p => p.id !== 'western-kings-mai
 export default function MapCanvas({
   places, memories, photos, mode, selectedPlaceId, placing,
   draftCoords, draftEditor, onSelect, onDeselect, onOpen, onAdd, onProposePin,
-  onDirections, onExploreToggle, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId, starFeedback, choosingExplorePoint, onExplorePoint, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget,
+  onDirections, onExploreToggle, exploreIds, featuredPinIds, alwaysPinIds, visitedIds, recentlyVisitedId, starFeedback, choosingExplorePoint, onExplorePoint, route, routeStart, routeTarget, liveGps, choosingRouteStart, onRouteStart, focusTarget, overviewRequest = 0,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const fitOverviewRef = useRef<(duration: number) => void>(() => {});
   const markerRefs = useRef<Marker[]>([]);
   const markerElementRefs = useRef<Map<string, { visual: HTMLSpanElement; anchor: HTMLDivElement }>>(new Map());
   const selectedRef = useRef(selectedPlaceId);
@@ -146,7 +148,7 @@ export default function MapCanvas({
     map.on('style.load', onStyleLoad);
     if (map.isStyleLoaded()) onStyleLoad();
 
-    const fitInitialOverview = () => {
+    const fitInitialOverview = (duration = 0) => {
       // A single initial camera operation: never recenter on tab switches or
       // after a user has panned. Padding reserves space for map UI on phones.
       const bounds = new maplibregl.LngLatBounds();
@@ -158,10 +160,11 @@ export default function MapCanvas({
         ? { top: Math.min(215, Math.round(height * .28)), bottom: Math.min(145, Math.round(height * .2)), left: 20, right: 20 }
         : { top: 56, bottom: 80, left: Math.min(455, Math.round(width * .34)), right: 65 };
       map.resize();
-      map.fitBounds(bounds, { padding, duration: 0, maxZoom: mobile ? 15.35 : 15.85 });
+      map.fitBounds(bounds, { padding, duration, maxZoom: mobile ? 15.35 : 15.85 });
     };
     // Camera geometry is available before tiles finish loading. Set it now so
     // slow basemap requests cannot leave the starting view too zoomed in.
+    fitOverviewRef.current = fitInitialOverview;
     fitInitialOverview();
     const resizeMap = () => map.resize();
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resizeMap) : null;
@@ -267,6 +270,7 @@ export default function MapCanvas({
       liveMarkerRef.current?.remove();
       destinationMarkerRef.current?.remove();
       mapRef.current = null;
+      fitOverviewRef.current = () => {};
       map.remove();
     };
   }, []);
@@ -697,6 +701,12 @@ export default function MapCanvas({
     if (!map || !focusTarget) return;
     map.easeTo({ center: [focusTarget.lng, focusTarget.lat], zoom: Math.max(map.getZoom(), 17.3), duration: 450 });
   }, [focusTarget]);
+
+  // Explicit list-item navigation returns to the SAME initial campus overview
+  // when its popup/details are dismissed, without resetting ordinary map pans.
+  useEffect(() => {
+    if (overviewRequest > 0) fitOverviewRef.current(520);
+  }, [overviewRequest]);
 
   // Route geometry is a real pedestrian path returned by a routing engine.
   // Never draw a misleading straight line when routing fails.

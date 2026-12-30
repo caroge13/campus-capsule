@@ -31,9 +31,15 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 export async function returnToGuest(): Promise<void> {
+  const entryKey = 'campus-capsule.enter-guest-map-after-signout.v1';
+  // Set before signOut: Supabase can trigger the App's auth-state reload itself.
+  try { sessionStorage.setItem(entryKey, 'yes'); } catch { /* optional */ }
   if (supabase) {
     const { error } = await supabase.auth.signOut({ scope: 'local' });
-    if (error) throw new Error(error.message);
+    if (error) {
+      try { sessionStorage.removeItem(entryKey); } catch { /* optional */ }
+      throw new Error(error.message);
+    }
   }
   window.location.reload();
 }

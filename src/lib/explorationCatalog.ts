@@ -67,7 +67,7 @@ const CURATED_ADDITIONS: Place[] = [
   place('london-hall', 'London Hall', 43.000604, -81.275847, 'Residence'),
   place('bayfield-hall', 'Bayfield Hall', 43.012957, -81.278961, 'Residence'),
   place('lambton-hall', 'Lambton Hall', 43.013670, -81.277484, 'Residence'),
-  place('clare-hall', 'Clare Hall', 42.999169, -81.278042, 'Residence'),
+  place('clare-hall', 'Clare Hall', 43.002885, -81.284430, 'Residence'),
   place('alumni-house', 'Alumni House', 43.00782, -81.26472, 'Residence'),
 ];
 

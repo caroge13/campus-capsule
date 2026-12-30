@@ -22,15 +22,14 @@ export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialP
   useEffect(() => {
     const priorOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    primaryRef.current?.focus({ preventScroll: true });
     return () => {
       document.body.style.overflow = priorOverflow;
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, []);
-  useEffect(() => {
-    primaryRef.current?.focus({ preventScroll: true });
-  }, [page]);
+  // The welcome cover should not show a persistent keyboard focus ring just
+  // because the app loaded. Keyboard Tab still receives :focus-visible.
+  // Focus is deliberately not moved automatically on page changes.
 
   const enterMap = () => {
     if (leaving) return;

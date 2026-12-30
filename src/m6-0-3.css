@@ -1,0 +1,131 @@
+/* Campus Capsule M6.0.3 — narrowly scoped feedback fixes after Google sign-in.
+   Imported after prior milestone CSS. Do not style MapLibre marker anchors. */
+
+/* These panels must leave open map space and the bottom-left navigation dock
+   visible. Only the list contents scroll; the header stays stationary. */
+.explore-discovery,
+.cc-wishlist-panel {
+  max-height:min(40dvh,350px)!important;
+  min-height:0;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.explore-discovery__list,
+.cc-wishlist-list {
+  min-height:0;
+  flex:1 1 auto;
+  max-height:none!important;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+/* Treat the wish list like Explore: its chevron collapses rather than exiting
+   the whole focus mode. The main Want to visit toggle still exits that mode. */
+.cc-wishlist-heading button {
+  width:36px;
+  height:36px;
+  color:#435e60;
+  cursor:pointer;
+}
+.cc-wishlist-heading button:focus-visible {outline:2px solid #638d7a;outline-offset:2px;}
+.cc-wishlist-collapsed {min-height:41px;}
+
+/* Use the single unobtrusive lower-right map attribution, not duplicate links
+   in the already-busy About dialog. The visible links remain accessible. */
+.cc-map-attribution {z-index:7;}
+
+/* Native select widgets were falling back to system fonts; date precision
+   should match the rest of the journal on desktop and mobile. */
+.date-controls select,
+.date-controls select option,
+.visit-date-controls select,
+.visit-date-controls select option,
+select[id="date-precision"] {
+  font-family:'DM Sans',sans-serif;
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:0;
+}
+
+/* Turn the welcome cover like a REAL sheet hinged on its left edge, revealing
+   the live map behind it. Previous concentric circles looked like a wipe. */
+.cc-welcome {
+  perspective:1600px;
+  -webkit-perspective:1600px;
+  background:#f8f1e4;
+}
+.cc-welcome--leaving {background:transparent;}
+.cc-welcome__sheet {
+  transform-origin:0% 50%;
+  -webkit-transform-origin:0% 50%;
+  transform-style:preserve-3d;
+  -webkit-transform-style:preserve-3d;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  clip-path:none;
+}
+.cc-welcome--leaving .cc-welcome__sheet {
+  animation:cc-m603-physical-turn 970ms cubic-bezier(.43,.03,.66,1) both;
+  filter:none;
+  box-shadow:14px 3px 29px rgba(57,47,41,.16);
+  will-change:transform;
+}
+/* A subtle darkening on the right edge moves with the physical sheet. */
+.cc-welcome--leaving .cc-welcome__sheet::after {
+  display:block;
+  content:'';
+  position:absolute;
+  inset:0 0 0 auto;
+  width:min(13vw,130px);
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(66,56,44,.19));
+}
+@keyframes cc-m603-physical-turn {
+  0% {transform:rotateY(0deg);opacity:1;}
+  16% {transform:rotateY(-7deg);opacity:1;}
+  43% {transform:rotateY(-31deg);opacity:1;}
+  70% {transform:rotateY(-68deg);opacity:1;}
+  100% {transform:rotateY(-96deg);opacity:0;}
+}
+/* The corner flicks up at the beginning but never becomes a screen-sized wedge. */
+.cc-welcome--leaving .cc-welcome__fold {
+  animation:cc-m603-corner-turn 970ms ease-out both;
+}
+@keyframes cc-m603-corner-turn {
+  0% {opacity:0;transform:translate(62%,-62%) scale(.35) rotate(-8deg);}
+  10% {opacity:.78;transform:translate(-2%,2%) scale(.78) rotate(-2deg);}
+  23% {opacity:.82;transform:translate(-18%,16%) scale(.98) rotate(8deg);}
+  42% {opacity:0;transform:translate(-24%,18%) scale(.45) rotate(23deg);}
+  100% {opacity:0;transform:translate(-24%,18%) scale(.45) rotate(23deg);}
+}
+
+/* Fridge magnets hold the memory notes already. Do not tape over them as well.
+   Header paper has NO magnet and may retain its own physical tape. */
+.cc-b .memory-card:nth-child(n)::before {
+  content:none!important;
+  display:none!important;
+}
+/* The closed capsule no longer has decorative slogans above it. */
+.cc-b__prelude {display:none!important;}
+.cc-b__object {margin-top:clamp(48px,10dvh,108px);}
+
+@media(max-width:700px) {
+  /* Keeps list comfortably above the bottom nav on a short phone screen. */
+  .explore-discovery,.cc-wishlist-panel {
+    max-height:min(35dvh,275px,calc(100dvh - 340px))!important;
+  }
+  .cc-wishlist-collapsed {max-width:calc(100vw - 24px);}
+}
+@media(max-height:650px) {
+  .explore-discovery,.cc-wishlist-panel {
+    max-height:min(29dvh,215px)!important;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .cc-welcome--leaving .cc-welcome__sheet,
+  .cc-welcome--leaving .cc-welcome__fold {
+    animation:none!important;
+    filter:none;
+  }
+  .cc-welcome--leaving .cc-welcome__fold {display:none!important;}
+}

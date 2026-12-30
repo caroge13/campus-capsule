@@ -1,11 +1,12 @@
-# Campus Capsule M6.0 — VS Code installation
+# Campus Capsule M6.0.3 — VS Code installation
 
-**Patch is for M5.9 only.** If your current checkout differs, start from `campus-capsule-m6-0-full.zip` instead of mixing versions.
+**Patch applies only to the working M6.0.2 checkout.** If your folder differs, use the M6.0.3 full-source ZIP instead. The change does not include new database migrations, dependencies, or Google/Supabase configuration.
 
-1. In your existing M5.9 app, open Time Capsule → Backup & restore and **export a ZIP backup**. Keep it off-browser. Guest IndexedDB data is tied to the exact site origin; don't clear site data.
-2. Stop the dev server in VS Code. Unzip `campus-capsule-m6-0-patch.zip` into the root folder of your M5.9 project, **merge folders and replace matching files**. The ZIP contains only changed/new source/docs and this install guide. Keep your personal `.env` / `.env.local` untouched.
-3. In VS Code terminal run `npm install` (if you don't already have the M5.9 dependencies), then `npm run build`, then `npm run dev`. Reload `http://localhost:5173`.
-4. To enable real cloud sync, run `supabase/setup.sql` in your Supabase SQL Editor and verify Authentication → URL Configuration. Confirm the two `VITE_SUPABASE_*` variables are present in your local `.env`, and **also** in Vercel Environment Variables before redeploying. Never paste keys into chat. See `docs/M6_0_MAP_AUTH_CORNER_PEEL.md`.
-5. Test guest data/peel/map first, then the actual sign-in/email and two-browser sync before promoting the Vercel deployment. Keep M5.9 backups until your tests pass.
+1. On your current deployed site/localhost, open **Time Capsule → Backup & restore** and export a backup before replacing files. Do not clear your browser's site data.
+2. Stop `npm run dev`. Extract `campus-capsule-m6-0-3-patch.zip` into your **existing M6.0.2 project root**, merging folders and overwriting matching files.
+3. **Keep your `.env` / `.env.local` files as they are.** Never commit `.env`; never put your Google OAuth secret in Vercel/client code.
+4. In the VS Code terminal run `npm run build`, then `npm run dev`. If dependencies aren't installed locally yet, run `npm install` first.
+5. QA the 12 fixes using `docs/M6_0_3_FEEDBACK_FIXES.md`. In particular verify map overview on popup close, collapsing Wishlist, account tutorial across two browsers, and the page-turn animation.
+6. Commit and push the source to GitHub; Vercel usually deploys automatically. Confirm the deployment includes **M6.0.3** before sharing it.
 
-No `node_modules`, `.env`, personal memories/photos, or Supabase service keys are packaged. A genuine Supabase login can't be tested without your own project's SQL, Auth settings and an email; it is not made real merely by pasting env keys.
+**No change** to the `supabase/setup.sql` schema, private archive storage, or guest/account IndexedDB format. The Time Capsule's full 3D open/unfurl redesign is scheduled for M6.1.

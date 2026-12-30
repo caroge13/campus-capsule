@@ -65,7 +65,6 @@ export default function CapsuleReveal({ children }: { children: ReactNode }) {
   const open = phase === 'open';
   return <div ref={rootRef} className={`cc-b cc-b--${phase}${mode === 'quick' ? ' cc-b--quick' : ''}${instant ? ' cc-b--instant' : ''}`}>
     <div className="cc-b__stage">
-      <div className="cc-b__prelude" aria-hidden="true"><span>PERSONAL ARCHIVE · WESTERN UNIVERSITY</span><i>✳</i><span>SEALED WITH THE GOOD STUFF</span></div>
       <div className="cc-b__object">
         <div className="cc-b__roller" aria-hidden="true">
           <img className="cc-b__barrel" src="/art/real/roller-photo.png" alt="" draggable={false} />

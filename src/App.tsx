@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import GuidedTour from './components/GuidedTour';
 import AccountDialog from './components/AccountDialog';
 import type { CloudSync } from './lib/cloudSync';
@@ -23,7 +23,8 @@ import { db, memoriesFor, shortDate } from './lib/db';
 import { categoryForPlace } from './lib/placeCategories';
 import type { Coordinates, MapMode, Memory, MemoryPhoto, Place, PlaceVisit, Tab } from './lib/types';
 import { reconcileVisitedWishlist } from './lib/wishlist';
-import { magnetForMemory } from './lib/magnets';
+import { assignMagnets } from './lib/magnets';
+import { supabase } from './lib/auth';
 import { TOUR_STEP_COUNT } from './components/GuidedTour';
 
 type Editor = { placeId?: string; coords?: Coordinates; memory?: Memory; returnTab?: Tab };
@@ -54,13 +55,32 @@ function memoryCount(placeId: string, memories: Memory[]) {
   return memories.filter((memory) => memory.placeId === placeId).length;
 }
 
+/** Switching from a signed-in archive to guest requires a reload to select a
+ * different IndexedDB. Skip the redundant second welcome screen just once. */
+const SKIP_WELCOME_AFTER_SIGNOUT = (() => {
+  try {
+    const key = 'campus-capsule.enter-guest-map-after-signout.v1';
+    if (sessionStorage.getItem(key) === 'yes') {
+      sessionStorage.removeItem(key);
+      return true;
+    }
+  } catch { /* no persistent storage available */ }
+  return false;
+})();
+
 function todayDate() {
   const now = new Date();
   const two = (value: number) => String(value).padStart(2, '0');
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-export default function App({ userEmail, cloud, onGuest }: { userEmail: string | null; cloud: CloudSync | null; onGuest: () => Promise<void> }) {
+export default function App({ userEmail, userId, initialTourSeen, cloud, onGuest }: {
+  userEmail: string | null;
+  userId: string | null;
+  initialTourSeen: boolean;
+  cloud: CloudSync | null;
+  onGuest: () => Promise<void>;
+}) {
   const customPlaces = useLiveQuery(() => db.customPlaces.toArray(), [], []) ?? [];
   const memories = useLiveQuery(() => db.memories.toArray(), [], []) ?? [];
   const photos = useLiveQuery(() => db.photos.toArray(), [], []) ?? [];
@@ -115,11 +135,15 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
 
   // A fresh navigation/refresh opens on the centred welcome cover. Switching tabs
   // does not replay it; returning here from the map is always optional.
-  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [welcomeOpen, setWelcomeOpen] = useState(!SKIP_WELCOME_AFTER_SIGNOUT);
   const [welcomeAccount, setWelcomeAccount] = useState(false);
   const [tab, setTab] = useState<Tab>('map');
   const [mapMode, setMapMode] = useState<MapMode>('memories');
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  // Only list-driven zooms should return to the default overview on dismissal.
+  // Ordinary pin taps, searches and manual camera movements retain their view.
+  const selectedFromListRef = useRef(false);
+  const [overviewRequest, setOverviewRequest] = useState(0);
   const [inspectedPlaceId, setInspectedPlaceId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [placing, setPlacing] = useState(false);
@@ -142,13 +166,25 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
   const [feedbackPlace, setFeedbackPlace] = useState('');
   const [feedbackKind, setFeedbackKind] = useState<'feedback'|'location'>('feedback');
   const [showFeedback, setShowFeedback] = useState(false);
+  // Guest completion stays browser-local. Google accounts get their own key,
+  // and Supabase user_metadata carries completion to a different device.
+  const tutorialKey = userId
+    ? `campus-capsule.walkthrough-v1.user.${userId}`
+    : 'campus-capsule.walkthrough-v1';
   const [tutorialStep, setTutorialStep] = useState<number | null>(() => {
-    try { return localStorage.getItem('campus-capsule.walkthrough-v1') === 'done' ? null : 0; }
-    catch { return 0; }
+    try {
+      return initialTourSeen || localStorage.getItem(tutorialKey) === 'done' ? null : 0;
+    } catch { return initialTourSeen ? null : 0; }
   });
   const closeTutorial = () => {
     setTutorialStep(null);
-    try { localStorage.setItem('campus-capsule.walkthrough-v1', 'done'); } catch { /* optional */ }
+    try { localStorage.setItem(tutorialKey, 'done'); } catch { /* optional */ }
+    if (userId && supabase) {
+      void supabase.auth.updateUser({ data: { campus_capsule_walkthrough_v1: true } })
+        .then(({ error: updateError }) => {
+          if (updateError) console.warn('Could not save walkthrough completion across devices.', updateError);
+        });
+    }
   };
   const replayTutorial = () => { setTab('map'); setAboutOpen(false); setTutorialStep(0); };
   const feedbackLink = import.meta.env.VITE_FEEDBACK_URL as string | undefined;
@@ -253,8 +289,22 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
   };
   const sortedMemories = useMemo(() => [...memories].sort((a, b) =>
     (b.eventDate || b.createdAt).localeCompare(a.eventDate || a.createdAt)), [memories]);
+  const magnetsByMemory = useMemo(() => assignMagnets(sortedMemories.map(memory => memory.id)), [sortedMemories]);
 
+  const dismissSelectedPlace = () => {
+    setSelectedPlaceId(null);
+    if (selectedFromListRef.current) {
+      selectedFromListRef.current = false;
+      setFocusTarget(null);
+      setOverviewRequest(value => value + 1);
+    }
+  };
+  const closeInspectedPlace = () => {
+    setInspectedPlaceId(null);
+    if (selectedFromListRef.current) dismissSelectedPlace();
+  };
   const selectPlace = (id: string) => {
+    selectedFromListRef.current = false;
     setSelectedPlaceId(id);
     setPlacing(false);
   };
@@ -278,6 +328,7 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
   };
   const explorePlace = (place: Place) => {
     const realPlace = places.find(item => sameCampusSpot(item, place)) ?? place;
+    selectedFromListRef.current = true;
     setSelectedPlaceId(realPlace.id);
     setFocusTarget({ lng: realPlace.lng, lat: realPlace.lat });
     setShowExploreList(false);
@@ -557,7 +608,7 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
               error={error}
             /> : undefined}
             onSelect={selectPlace}
-            onDeselect={() => setSelectedPlaceId(null)}
+            onDeselect={dismissSelectedPlace}
             onOpen={openPlace}
             onAdd={beginAdd}
             onProposePin={beginNewPin}
@@ -578,6 +629,7 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
             choosingRouteStart={choosingStart}
             onRouteStart={onRouteStart}
             focusTarget={focusTarget}
+            overviewRequest={overviewRequest}
           />
           <header className="top-overlay">
             <div className="brand-line">
@@ -619,10 +671,8 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
               ><Compass size={15} /> Explore campus</button>
               <button className={`cc-wishlist-toggle${showWishlist ? ' is-active' : ''}`} aria-pressed={showWishlist} aria-expanded={showWishlist && wishlistPanelOpen}
                 onClick={() => {
-                  if (mapMode === 'wishlist') {
-                    if (wishlistPanelOpen) setMapMode('memories');
-                    else setWishlistPanelOpen(true);
-                  } else { setMapMode('wishlist'); setWishlistPanelOpen(true); }
+                  if (mapMode === 'wishlist') setMapMode('memories');
+                  else { setMapMode('wishlist'); setWishlistPanelOpen(true); }
                   setShowExploreList(false);
                 }}>
                 <Star size={16} fill={showWishlist ? 'currentColor' : 'none'}/> Want to visit <span>({activeWishes.length})</span>
@@ -631,7 +681,7 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
             </div>
             {showWishlist && !wishlistPanelOpen && <div className="cc-wishlist-collapsed"><span>{activeWishes.length} saved places · Wishlist map</span><button onClick={() => setWishlistPanelOpen(true)}>Show list <ChevronDown size={13}/></button></div>}
             {showWishlist && wishlistPanelOpen && <section className="cc-wishlist-panel" aria-label="Places I Want to Visit">
-              <div className="cc-wishlist-heading"><h2><Star size={16}/> Places I Want to Visit</h2><button aria-label="Close personal list" onClick={() => setMapMode('memories')}><X size={16}/></button></div>
+              <div className="cc-wishlist-heading"><h2><Star size={16}/> Places I Want to Visit</h2><button type="button" aria-label="Collapse Places I Want to Visit list" aria-expanded="true" onClick={() => setWishlistPanelOpen(false)}><ChevronUp size={17}/></button></div>
               <p>Curated places you've starred, plus spots you've added yourself.</p>
               {undoWishlist && <div className="cc-wishlist-undo" role="status">
                 <span>Removed {undoWishlist.name}</span><button onClick={() => void restoreWish()}>Undo</button>
@@ -736,7 +786,7 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
               <div className="memory-list">
                 {sortedMemories.map((memory) => {
                   const place = placeLookup.get(memory.placeId);
-                  const magnet = magnetForMemory(memory.id);
+                  const magnet = magnetsByMemory.get(memory.id)!;
                   const photoCount = photosFor(memory.id, photos).length;
                   return (
                     <article className={`memory-card cc-b-card cc-b-card--${photoCount ? photoCount === 1 ? 'single' : 'gallery' : 'note'}`} key={memory.id}>
@@ -773,11 +823,11 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
       </nav>
 
       {inspected && (
-        <div className="sheet-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) setInspectedPlaceId(null); }}>
+        <div className="sheet-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) closeInspectedPlace(); }}>
           <section className="place-sheet" role="dialog" aria-modal="true" aria-label={`Memories at ${inspected.name}`}>
             <div className="sheet-handle" />
             <header className="place-sheet__header">
-              <button className="sheet-close" aria-label="Close place details" onClick={() => setInspectedPlaceId(null)}><X size={19} /></button>
+              <button className="sheet-close" aria-label="Close place details" onClick={closeInspectedPlace}><X size={19} /></button>
               <div className="sheet-kicker"><MapPin size={15} /> {inspected.kind === 'custom' ? 'Your special spot' : categoryForPlace(inspected)}</div>
               <div className="cc-sheet-title-row"><h2>{inspected.name}</h2>{visitedIds.has(inspected.id) ? <span className="cc-title-visited" aria-label="Visited"><Check size={20}/></span> : <button className="cc-star-title" aria-label={wishIds.has(inspected.id) ? 'Remove from Places I Want to Visit' : 'Add to Places I Want to Visit'} aria-pressed={wishIds.has(inspected.id)} onClick={()=>void addToExplore(inspected)}><Star size={20} fill={wishIds.has(inspected.id) ? 'currentColor':'none'}/></button>}</div>
               {starFeedback?.id === inspected.id && <p className="cc-star-feedback" role="status">{starFeedback.added ? 'Added to Places I Want to Visit' : 'Removed from Places I Want to Visit'}</p>}
@@ -842,7 +892,6 @@ export default function App({ userEmail, cloud, onGuest }: { userEmail: string |
             <h3>Map pin guide</h3>
             <div className="cc-pin-key"><span><i className="cc-key-unvisited"/>Not visited</span><span><i className="cc-key-visited">✓</i>Visited</span><span><i className="cc-key-starred">★</i>Want to visit</span></div>
           </div>
-          <p className="cc-map-credits">Map data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a>. Tiles from <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>.</p>
           <p className="cc-built">Built by <a href="https://carolinege.me" target="_blank" rel="noopener noreferrer">Caroline Ge</a></p>
           <button className="cc-about-action" onClick={() => {setAboutOpen(false);setAccountOpen(true);}}><BookHeart size={17}/> Account & sync</button>
           <button className="cc-about-action" onClick={replayTutorial}><HelpCircle size={17}/> Replay map walkthrough</button>
