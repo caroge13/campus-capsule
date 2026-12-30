@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, BookHeart, LockKeyhole, Mail } from 'lucide-react';
-import { accountsConfigured, sendSignInLink } from '../lib/auth';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowLeft, ArrowRight, BookHeart, LockKeyhole } from 'lucide-react';
+import { accountsConfigured, signInWithGoogle } from '../lib/auth';
 
 type WelcomeScreenProps = {
   onContinue: () => void;
@@ -9,17 +9,14 @@ type WelcomeScreenProps = {
   initialPage?: 'entry' | 'account';
 };
 
-/** A centred archive cover. Sign-in opens an actual magic-link flow if configured. */
+/** A centred archive cover with Google OAuth and local-only guest mode. */
 export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialPage = 'entry' }: WelcomeScreenProps) {
   const rootRef = useRef<HTMLElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const emailRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<number | null>(null);
   const [page, setPage] = useState<'entry' | 'account'>(initialPage);
   const [leaving, setLeaving] = useState(false);
-  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -32,9 +29,8 @@ export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialP
     };
   }, []);
   useEffect(() => {
-    if (page === 'account' && accountsConfigured && !sent) emailRef.current?.focus({ preventScroll: true });
-    else primaryRef.current?.focus({ preventScroll: true });
-  }, [page, sent]);
+    primaryRef.current?.focus({ preventScroll: true });
+  }, [page]);
 
   const enterMap = () => {
     if (leaving) return;
@@ -42,12 +38,14 @@ export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialP
     setLeaving(true);
     timerRef.current = window.setTimeout(onContinue, 980);
   };
-  const requestLink = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const startGoogleSignIn = async () => {
+    if (busy || leaving) return;
     setBusy(true); setError('');
-    try { await sendSignInLink(email); setSent(true); }
-    catch (issue) { setError(issue instanceof Error ? issue.message : 'Could not send sign-in email.'); }
-    finally { setBusy(false); }
+    try { await signInWithGoogle(); }
+    catch (issue) {
+      setError(issue instanceof Error ? issue.message : 'Could not connect to Google. Please try again.');
+      setBusy(false);
+    }
   };
   const useGuest = async () => {
     setBusy(true); setError('');
@@ -58,7 +56,7 @@ export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialP
   };
   const trapFocus = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Tab' || leaving) return;
-    const controls = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled)') ?? []);
+    const controls = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
     if (!controls.length) return;
     const index = controls.indexOf(document.activeElement as HTMLElement);
     if (event.shiftKey && index <= 0) { event.preventDefault(); controls[controls.length - 1].focus(); }
@@ -81,26 +79,22 @@ export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialP
                 {userEmail ? 'Continue to my map' : 'Continue as guest'} <ArrowRight size={17} aria-hidden="true" />
               </button>
               {userEmail ? <button type="button" className="cc-welcome__secondary" onClick={() => void useGuest()} disabled={leaving || busy}>Use guest mode instead</button>
-                : <button type="button" className="cc-welcome__secondary" onClick={() => setPage('account')} disabled={leaving}><LockKeyhole size={16} aria-hidden="true" /> Sign in</button>}
+                : <button type="button" className="cc-welcome__secondary" onClick={() => setPage('account')} disabled={leaving}><LockKeyhole size={16} aria-hidden="true" /> Sign in with Google</button>}
             </div>
             <p className="cc-welcome__footnote">{userEmail ? `Signed in as ${userEmail}. Your private archive syncs when connected.` : 'As a guest, memories stay in this browser only—not between devices. Export a backup from your Time Capsule.'}</p>
           </> : <>
-            <div className="cc-welcome__account-icon" aria-hidden="true"><Mail size={33} strokeWidth={1.35} /></div>
+            <div className="cc-welcome__account-icon" aria-hidden="true"><LockKeyhole size={33} strokeWidth={1.35} /></div>
             <h1 id="cc-welcome-title" className="cc-welcome__account-title">Keep your moments close.</h1>
-            {accountsConfigured ? sent ? <>
-              <p className="cc-welcome__description">Check your email for a sign-in link. Open it to return here with your own private archive.</p>
-              <p className="cc-welcome__footnote">If it doesn't arrive, check spam or try again later.</p>
-            </> : <>
-              <p className="cc-welcome__description">Sign in with your email to save memories across devices.</p>
-              <form className="cc-welcome__email-form" onSubmit={event => void requestLink(event)}>
-                <label htmlFor="cc-sign-in-email">Email address</label>
-                <input ref={emailRef} id="cc-sign-in-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
-                <button className="cc-welcome__primary" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Email me a sign-in link'} <ArrowRight size={17}/></button>
-              </form>
+            {accountsConfigured ? <>
+              <p className="cc-welcome__description">Sign in with Google to keep your memories safe and synced across devices.</p>
+              <button className="cc-welcome__google" type="button" onClick={() => void startGoogleSignIn()} disabled={busy}>
+                <GoogleMark /> {busy ? 'Connecting to Google…' : 'Continue with Google'}
+              </button>
+              <p className="cc-welcome__footnote">Your private archive stays in Campus Capsule. We only use your Google account to sign you in.</p>
             </> : <p className="cc-welcome__description">Sign-in isn't enabled on this deployment yet. Continue as a guest until cloud storage is connected.</p>}
             {error && <p className="cc-welcome__error" role="alert">{error}</p>}
             <div className="cc-welcome__actions cc-welcome__actions--account">
-              <button ref={primaryRef} className="cc-welcome__secondary" type="button" onClick={() => {setPage('entry');setSent(false);setError('');}} disabled={busy}><ArrowLeft size={16}/> Back</button>
+              <button ref={primaryRef} className="cc-welcome__secondary" type="button" onClick={() => {setPage('entry');setError('');}} disabled={busy}><ArrowLeft size={16}/> Back</button>
               <button className="cc-welcome__quiet" type="button" onClick={enterMap} disabled={busy || leaving}>Continue as guest</button>
             </div>
           </>}
@@ -109,6 +103,16 @@ export default function WelcomeScreen({ onContinue, userEmail, onGuest, initialP
     </div>
     <div className="cc-welcome__fold" aria-hidden="true" />
   </section>;
+}
+
+/** Small recognizable Google G; icon is decorative, button has readable text. */
+function GoogleMark() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" focusable="false">
+    <path fill="#4285F4" d="M21.6 12.23c0-.7-.06-1.38-.18-2.03H12v3.85h5.39a4.61 4.61 0 0 1-2 3.02v2.5h3.23c1.89-1.74 2.98-4.3 2.98-7.34Z"/>
+    <path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.43l-3.23-2.5c-.9.6-2.04.96-3.39.96-2.6 0-4.81-1.76-5.6-4.12H3.07v2.58A10 10 0 0 0 12 22Z"/>
+    <path fill="#FBBC05" d="M6.4 13.91a6 6 0 0 1 0-3.82V7.51H3.07a10 10 0 0 0 0 8.98l3.33-2.58Z"/>
+    <path fill="#EA4335" d="M12 5.97c1.47 0 2.79.5 3.83 1.5l2.87-2.87A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.93 5.51l3.33 2.58C7.19 7.73 9.4 5.97 12 5.97Z"/>
+  </svg>;
 }
 
 /** A hand-drawn-in-code, fictionalized campus vignette; not an actual route map. */

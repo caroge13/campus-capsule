@@ -134,3 +134,17 @@
   .explore-discovery,.cc-wishlist-panel{max-height:min(29dvh,200px)!important;}
 }
 .cc-account-status[data-phase="pending"] {border-color:#dfd2ae;background:#fff8e7;color:#74623d;}
+
+/* M6.0.2 — Google-only sign-in, keeping the stationery presentation. */
+.cc-welcome__google {
+  width:min(100%,300px); min-height:49px; display:flex; align-items:center;
+  justify-content:center; gap:12px; margin:1px auto 7px; padding:10px 17px;
+  border:1px solid #cbbfae; border-radius:12px; background:#fffefa;
+  color:#344b45; font:700 14px 'DM Sans',sans-serif;
+  cursor:pointer; box-shadow:0 2px 0 rgba(82,70,51,.06);
+  transition:background .15s ease,border-color .15s ease,transform .15s ease;
+}
+.cc-welcome__google:hover:not(:disabled) {background:#f5f0e7;border-color:#a7a08d;transform:translateY(-1px);}
+.cc-welcome__google:focus-visible {outline:3px solid #7a9b8a;outline-offset:3px;}
+.cc-welcome__google:disabled {opacity:.62;cursor:wait;}
+@media(prefers-reduced-motion:reduce){.cc-welcome__google{transition:none;}}

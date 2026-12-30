@@ -19,11 +19,13 @@ export async function restoreIdentity(): Promise<User | null> {
   return data.session?.user ?? null;
 }
 
-export async function sendSignInLink(email: string): Promise<void> {
+/** Redirects to Google's hosted sign-in page; Supabase handles the OAuth callback.
+ * No Google client secret is ever placed in browser code. */
+export async function signInWithGoogle(): Promise<void> {
   if (!supabase) throw new Error('Account sign-in is not configured on this deployment.');
-  const { error } = await supabase.auth.signInWithOtp({
-    email: email.trim(),
-    options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` },
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
   });
   if (error) throw new Error(error.message);
 }
