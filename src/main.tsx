@@ -20,6 +20,7 @@ import './m5-8.css';
 import './m5-9.css';
 import './m6-0.css';
 import './m6-0-3.css';
+import './m6-1-5.css';
 
 // The storage scope must be chosen BEFORE loading App/db and their consumers.
 // Guest keeps the existing `campus-capsule-v1` IndexedDB unchanged.

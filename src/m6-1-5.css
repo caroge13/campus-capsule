@@ -1,0 +1,202 @@
+/* Campus Capsule M6.1.5 — approved single-scroll animation and live scrapbook.
+   These selectors live exclusively inside Time Capsule. No map or auth rules. */
+.cc-m615 {
+  min-height:100%;
+  padding:0 12px 114px;
+  position:relative;
+  overflow-x:clip;
+  background:
+    radial-gradient(ellipse at 50% 35%,#fff3e5 0%,#f8eddf 69%,#f2e5d7 100%);
+}
+.cc-m615__stage {position:relative;max-width:1100px;min-height:calc(100dvh - 120px);margin:0 auto;}
+.cc-m615__scene {
+  position:relative;
+  width:100%;height:clamp(460px,calc(100dvh - 94px),800px);
+  margin:0 auto;
+  overflow:hidden;
+  isolation:isolate;
+  pointer-events:none;
+  opacity:1;
+  transition:opacity 360ms ease;
+}
+.cc-m615__canvas {width:100%;height:100%;display:block;}
+.cc-m615__open {
+  position:absolute;z-index:3;left:50%;top:min(82%,calc(100dvh - 180px));
+  transform:translate(-50%,-50%);
+  display:inline-flex;align-items:center;justify-content:center;gap:18px;
+  min-width:210px;min-height:50px;padding:11px 22px;
+  border:1px solid #bca185;border-radius:999px;
+  background:linear-gradient(180deg,#fffcf6,#fbf1e4);
+  color:#70503e;
+  box-shadow:inset 0 1px rgba(255,255,255,.95),0 5px 15px rgba(96,65,45,.13);
+  font:500 18px/1.1 'Fraunces',Georgia,serif;
+  white-space:nowrap;cursor:pointer;
+  transition:box-shadow 160ms ease,transform 160ms ease;
+}
+.cc-m615__open svg {color:#a66b4d;}
+.cc-m615__open:hover {transform:translate(-50%,-53%);box-shadow:0 8px 19px rgba(96,65,45,.16);}
+.cc-m615__open:focus-visible,.cc-m615 .cc-b__replay:focus-visible {outline:3px solid #648979;outline-offset:4px;}
+.cc-m615__sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+
+/* Journal appears at the end of the canvas camera movement, so it never
+   stretches to simulate an animation. Its size depends only on real content. */
+.cc-m615__journal {display:none;position:relative;padding:clamp(40px,6dvh,60px) 0 0;}
+.cc-m615--open .cc-m615__journal {display:block;animation:cc-m615-journal-reveal 350ms ease-out both;}
+.cc-m615--open .cc-m615__scene {position:absolute;z-index:2;left:0;top:0;height:clamp(460px,calc(100dvh - 94px),800px);opacity:0;}
+@keyframes cc-m615-journal-reveal {0%{opacity:.42;}100%{opacity:1;}}
+.cc-m615 .cc-b__object {display:block;width:min(938px,100%);margin:0 auto!important;position:relative;transition:none;transform:none;}
+.cc-m615 .cc-b__object::before {
+  content:'';position:absolute;z-index:5;left:0;right:0;top:-8px;height:15px;
+  border-radius:14px 14px 3px 3px;
+  background:linear-gradient(180deg,#77746b 0%,#55534e 46%,#393a36 100%);
+  box-shadow:0 5px 9px rgba(20,19,17,.18);
+  pointer-events:none;
+}
+.cc-m615 .cc-b__unroll {display:block!important;grid-template-rows:none!important;margin-top:0!important;transition:none!important;}
+.cc-m615 .cc-b__board {
+  min-height:0;overflow:hidden;border:0;border-radius:0 0 13px 13px;
+  background:linear-gradient(90deg,rgba(235,223,199,.06),transparent 23%,transparent 78%,rgba(20,20,20,.12)),
+    #4c4d48 url('/art/real/photographic-metal.jpg') center top/850px 850px repeat;
+  box-shadow:0 19px 36px rgba(46,38,34,.18),inset 0 2px 8px rgba(0,0,0,.25),inset 0 0 0 1px rgba(237,218,189,.13);
+}
+.cc-m615 .cc-b__contents {opacity:1!important;transform:none!important;transition:none!important;}
+.cc-m615 .cc-b__replay {position:relative;margin:22px auto 0;}
+.cc-m615 .capsule-header {box-shadow:0 3px 5px rgba(16,12,9,.17),0 14px 21px rgba(9,9,8,.14);}
+.cc-m615 .memory-card,.cc-m615 .cc-b-card--note {box-shadow:0 4px 5px rgba(13,10,8,.16),0 14px 22px rgba(10,10,9,.16);}
+@media(max-width:700px){
+  .cc-m615 {padding:0 5px 105px;}
+  .cc-m615__stage {min-height:calc(100dvh - 110px);}
+  .cc-m615__scene,.cc-m615--open .cc-m615__scene {height:clamp(430px,calc(100dvh - 110px),750px);}
+  .cc-m615__open {font-size:16px;min-height:47px;min-width:192px;top:82%;padding:10px 17px;gap:13px;}
+  .cc-m615__journal {padding-top:36px;}
+  .cc-m615 .cc-b__object {width:calc(100% - 10px);}
+  .cc-m615 .cc-b__contents {padding:49px 13px 34px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .cc-m615__scene,.cc-m615__open {display:none!important;}
+  .cc-m615--open .cc-m615__journal {animation:none;}
+  .cc-m615 .cc-b__replay {display:none;}
+}
+
+/* M6.1.6 — the actual illustrated coral/brass button, not a gradient imitation. */
+.cc-m615__open {
+  border:0;
+  min-width:234px;
+  min-height:64px;
+  padding:14px 34px;
+  border-radius:999px;
+  background:transparent url('/art/m616/coral-button.png') center / 100% 100% no-repeat;
+  color:#fff3df;
+  box-shadow:none;
+  text-shadow:0 1px 2px rgba(83,45,36,.22);
+  font:550 19px/1.1 'Fraunces',Georgia,serif;
+}
+.cc-m615__open svg {color:#ffeac6;}
+.cc-m615__open:hover {transform:translate(-50%,-53%);box-shadow:none;filter:brightness(1.045);}
+@media(max-width:700px){
+  .cc-m615__open {min-width:215px;min-height:58px;font-size:17px;padding:12px 26px;}
+}
+
+/* M6.1.7: the actual mounted journal IS the sheet unfurled by the canvas lip.
+   It is clipped in place during the timeline, never replaced at completion. */
+.cc-m615 .cc-m615__stage {isolation:isolate;}
+.cc-m615 .cc-m615__scene {
+  z-index:3;
+  background:transparent;
+  pointer-events:none;
+}
+.cc-m615 .cc-m615__journal {
+  display:block;
+  position:absolute;
+  left:0;right:0;top:0;
+  z-index:2;
+  opacity:0;
+  clip-path:inset(0 0 100% 0);
+  pointer-events:none;
+  padding:clamp(40px,6dvh,60px) 0 0;
+}
+.cc-m615--opening .cc-m615__journal { display:block; }
+.cc-m615--open .cc-m615__journal {
+  position:relative;
+  display:block;
+  opacity:1;
+  clip-path:none;
+  pointer-events:auto;
+  animation:none;
+}
+.cc-m615--open .cc-m615__scene {pointer-events:none;}
+.cc-m615 .cc-m615__open {z-index:4;}
+@media(max-width:700px){
+  .cc-m615 .cc-m615__journal {padding-top:36px;}
+}
+
+/* M6.1.9 — physically shared rolled edge and stationary live sheet. */
+.cc-m615 .cc-m615__stage {position:relative;min-height:calc(100dvh - 120px);}
+.cc-m615--open .cc-m615__stage {
+  min-height:max(calc(100dvh - 120px),var(--cc-m615-journal-height,0px));
+}
+.cc-m615 .cc-m615__scene,
+.cc-m615--open .cc-m615__scene {
+  position:absolute;left:0;right:0;top:0;
+  z-index:3;
+  opacity:1;
+  transition:none;
+}
+.cc-m615--open .cc-m615__scene {opacity:0;}
+.cc-m615 .cc-m615__journal,
+.cc-m615--open .cc-m615__journal {
+  position:absolute;top:0;left:0;right:0;
+  display:block;
+  padding-top:clamp(40px,6dvh,60px);
+  animation:none;
+  transition:none;
+  clip-path:none;
+}
+.cc-m615--closed .cc-m615__journal {opacity:0;pointer-events:none;}
+.cc-m615--opening .cc-m615__journal {opacity:1;pointer-events:none;}
+.cc-m615--open .cc-m615__journal {opacity:1;pointer-events:auto;}
+.cc-m615 .cc-m615__sheet {
+  clip-path:inset(0 0 100% 0);
+  will-change:clip-path;
+}
+.cc-m615--open .cc-m615__sheet {clip-path:none;will-change:auto;}
+.cc-m615 .cc-m615__roll-edge {
+  position:absolute;left:0;right:0;top:0;
+  width:100%;height:auto;aspect-ratio:256 / 3.8;
+  transform:translateY(-50%);
+  z-index:6;
+  background:url('/art/m616/graphite-roll.png') center/100% 100% no-repeat;
+  opacity:0;
+  pointer-events:none;
+}
+.cc-m615--open .cc-m615__roll-edge {opacity:1;height:auto!important;}
+.cc-m615 .cc-b__object::before {display:none!important;}
+.cc-m615 .cc-b__replay {visibility:hidden;pointer-events:none;}
+.cc-m615--open .cc-b__replay {visibility:visible;pointer-events:auto;}
+/* Closed keepsake + understated button form one visual grouping. */
+.cc-m615 .cc-m615__open {top:calc(min(82%,calc(100dvh - 180px)) + 56px);}
+@media(max-width:700px) {
+  .cc-m615 .cc-m615__journal {padding-top:36px;}
+  .cc-m615 .cc-m615__open {top:calc(82% + 14px);}
+  .cc-m615--open .cc-m615__stage {min-height:max(calc(100dvh - 110px),var(--cc-m615-journal-height,0px));}
+}
+@media(prefers-reduced-motion:reduce) {
+  .cc-m615 .cc-m615__sheet {clip-path:none;}
+  .cc-m615 .cc-m615__roll-edge {opacity:1;}
+  .cc-m615 .cc-m615__scene {display:none!important;}
+}
+
+/* The closed/opening page does not expose the offscreen, unmasked DOM journal
+   as thousands of pixels of empty scrollable space. */
+.cc-m615--closed .cc-m615__stage,
+.cc-m615--opening .cc-m615__stage {
+  height:clamp(460px,calc(100dvh - 94px),800px);
+  overflow:clip;
+}
+
+.cc-m615--opening .cc-m615__stage {
+  /* The fixed scene is shorter than a full viewport. The real sheet must
+     nonetheless remain visible through the ENTIRE viewport before the
+     full journal becomes scrollable. No bottom-edge pop on the final frame. */
+  height:100dvh;
+}

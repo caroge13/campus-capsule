@@ -1,12 +1,16 @@
-# Campus Capsule M6.0.3 — VS Code installation
+# Campus Capsule M6.1.9 — Install over M6.1.8
 
-**Patch applies only to the working M6.0.2 checkout.** If your folder differs, use the M6.0.3 full-source ZIP instead. The change does not include new database migrations, dependencies, or Google/Supabase configuration.
+This patch changes the **Time Capsule animation only**. It adds no npm dependencies, Supabase changes, database/schema changes, or new artwork.
 
-1. On your current deployed site/localhost, open **Time Capsule → Backup & restore** and export a backup before replacing files. Do not clear your browser's site data.
-2. Stop `npm run dev`. Extract `campus-capsule-m6-0-3-patch.zip` into your **existing M6.0.2 project root**, merging folders and overwriting matching files.
-3. **Keep your `.env` / `.env.local` files as they are.** Never commit `.env`; never put your Google OAuth secret in Vercel/client code.
-4. In the VS Code terminal run `npm run build`, then `npm run dev`. If dependencies aren't installed locally yet, run `npm install` first.
-5. QA the 12 fixes using `docs/M6_0_3_FEEDBACK_FIXES.md`. In particular verify map overview on popup close, collapsing Wishlist, account tutorial across two browsers, and the page-turn animation.
-6. Commit and push the source to GitHub; Vercel usually deploys automatically. Confirm the deployment includes **M6.0.3** before sharing it.
+1. In your current M6.1.8 app, export a **Backup & restore** ZIP containing your memories, and keep it somewhere safe.
+2. Commit or copy your working project folder before upgrading.
+3. Extract `campus-capsule-m6-1-9-patch.zip` **into the project root**, preserving its folders, and replace the matching files. Do **not** delete `.env.local`, site data, or `node_modules`.
+4. Run `npm run build` and then `npm run dev` in VS Code.
+5. Go to Time Capsule → **Replay opening** (returns to the static capsule) → **Open my capsule**. Check the lid, button spacing, and live graphite sheet reveal.
+6. Test desktop/mobile, zero/many memories, and the ability to scroll and edit after opening before deploying to Vercel.
 
-**No change** to the `supabase/setup.sql` schema, private archive storage, or guest/account IndexedDB format. The Time Capsule's full 3D open/unfurl redesign is scheduled for M6.1.
+**Full ZIP alternative:** unzip the full source into a *new* directory and copy your existing `.env.local` there. Never commit your Supabase secrets.
+
+For precise changes and QA scope, see `docs/M6_1_9_PHYSICAL_SHEET_HANDOFF.md`.
+
+**QA caveat:** TSX/CSS checks and isolated Chromium animation/DOM previews passed, but an integrated `npm run build` could not be completed in this authoring environment (npm dependencies unavailable). Your local app test is the final verification.

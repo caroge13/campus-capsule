@@ -769,7 +769,7 @@ export default function App({ userEmail, userId, initialTourSeen, cloud, onGuest
         </div>
 
         <section className={`capsule-screen ${tab === 'capsule' ? 'capsule-screen--visible' : ''}`} aria-label="My Time Capsule" aria-hidden={tab !== 'capsule'}>
-          {tab === 'capsule' && <CapsuleReveal key={capsuleVisit}><div className="capsule-content">
+          {tab === 'capsule' && <CapsuleReveal key={capsuleVisit} identityKey={userId ? `user:${userId}` : 'guest'} memoryCount={sortedMemories.length}><div className="capsule-content">
             <div className="capsule-header">
               <span className="capsule-eyebrow"><Sparkles size={15} /> MEMORIES FROM WESTERN</span>
               <h1>My Time <em>Capsule.</em></h1>
